@@ -10,7 +10,6 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
-import alebuc.torchlight.utils.ConsumerUtils;
 import javafx.animation.Animation;
 import javafx.application.Platform;
 import javafx.animation.KeyFrame;
@@ -18,6 +17,8 @@ import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.NumberExpression;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
@@ -37,10 +38,13 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import lombok.Setter;
@@ -54,8 +58,6 @@ import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-
-import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 
 @Slf4j
 public class ConsumerController {
@@ -118,6 +120,15 @@ public class ConsumerController {
     private Label readingStatus;
 
     @FXML
+    private SplitPane listSplitPane;
+
+    private EventDetailController detailController;
+    /**
+     * The message shown in the detail, {@code null} until one is selected.
+     */
+    private final ObjectProperty<Event> shownEvent = new SimpleObjectProperty<>();
+
+    @FXML
     private ChoiceBox<Integer> listSizeChoice;
 
     @FXML
@@ -147,7 +158,7 @@ public class ConsumerController {
     public ConsumerController(String topicName, KafkaEventConsumer consumer) {
         this.consumer = consumer;
 
-        URL resource = ConsumerUtils.class.getClassLoader().getResource("consumer.fxml");
+        URL resource = getClass().getClassLoader().getResource("consumer.fxml");
         FXMLLoader consumerW = new FXMLLoader(resource);
         consumerW.setController(this);
         Stage stage = new Stage();
@@ -155,12 +166,7 @@ public class ConsumerController {
             Scene scene = new Scene(consumerW.load());
             eventListView.setItems(limitedList);
             eventListView.setCellFactory(_ -> new EventListCell());
-            eventListView.setOnMouseClicked(mouseEvent -> {
-                if (mouseEvent.getClickCount() == 2) {
-                    Event event = eventListView.getSelectionModel().getSelectedItem();
-                    createEventDetailController(event);
-                }
-            });
+            initDetail();
 
             stage.setScene(scene);
             stage.setTitle("Consume " + topicName);
@@ -240,6 +246,38 @@ public class ConsumerController {
         label.textProperty().bind(Bindings.createStringBinding(
                 () -> name + ": " + format.format(count.longValue()), count));
         label.setTooltip(new Tooltip(description));
+    }
+
+    /**
+     * Docks the detail of the selected message beside the list. A click or the arrow keys select a message,
+     * Enter moves the focus to its value.
+     */
+    private void initDetail() throws IOException {
+        FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("eventDetail.fxml"));
+        detailController = new EventDetailController();
+        loader.setController(detailController);
+        Node detail = loader.load();
+        Label placeholder = new Label("Select a message to see its detail.");
+        StackPane detailPane = new StackPane(placeholder, detail);
+        detail.visibleProperty().bind(Bindings.isNotNull(shownEvent));
+        placeholder.visibleProperty().bind(Bindings.isNull(shownEvent));
+        detailPane.setMinWidth(0.0);
+        listSplitPane.getItems().add(detailPane);
+        listSplitPane.setDividerPositions(0.55);
+
+        // A message removed from the list stays shown until another one is selected.
+        eventListView.getSelectionModel().selectedItemProperty().addListener((_, _, event) -> {
+            if (event != null) {
+                shownEvent.set(event);
+                detailController.showEvent(event);
+            }
+        });
+        eventListView.setOnKeyPressed(keyEvent -> {
+            if (keyEvent.getCode() == KeyCode.ENTER && shownEvent.get() != null) {
+                detailController.focusValue();
+                keyEvent.consume();
+            }
+        });
     }
 
     /**

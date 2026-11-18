@@ -38,7 +38,19 @@ public class EventDetailController {
 
     private Event event;
 
-    public void setTextFields(Event event) {
+    @FXML
+    public void initialize() {
+        headersAsHexCheckBox.selectedProperty().addListener((_, _, hex) -> {
+            if (event != null) {
+                headersTextField.setText(headersAsString(event.getHeaders(), hex));
+            }
+        });
+    }
+
+    /**
+     * Shows a message, in place of the previous one.
+     */
+    public void showEvent(Event event) {
         this.event = event;
         metadataLabel.setText("%s  ·  partition %d  ·  offset %d  ·  %s".formatted(event.getTopic(),
                 event.getPartition(), event.getOffset(), TIMESTAMP_FORMAT.format(event.getTimestamp())));
@@ -47,8 +59,13 @@ public class EventDetailController {
         valueTypeLabel.setText(event.getValueType().getName());
         valueTextField.setText(event.getValueAsString());
         headersTextField.setText(headersAsString(event.getHeaders(), headersAsHexCheckBox.isSelected()));
-        headersAsHexCheckBox.selectedProperty().addListener((_, _, hex) ->
-                headersTextField.setText(headersAsString(this.event.getHeaders(), hex)));
+    }
+
+    /**
+     * Moves the keyboard focus to the value, to scroll or select it.
+     */
+    public void focusValue() {
+        valueTextField.requestFocus();
     }
 
     @FXML
