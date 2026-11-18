@@ -85,19 +85,22 @@ public class KafkaEventConsumer implements AutoCloseable {
             log.info("Start consumption of topic {}.", topicName);
             while (!stageIdForConsumerStopping.contains(stageId)) {
                 ConsumerRecords<String, String> records = consumer.poll(Duration.of(500, ChronoUnit.MILLIS));
-                for (ConsumerRecord<String, String> consumerRecord : records) {
-                    Platform.runLater(() -> {
-                        Event<?, ?> event = new Event<>(consumerRecord, keyType, valueType);
-                        totalEventsCount.set(totalEventsCount.get() + 1);
-                        boolean afterStart = (eventFilter.startInstant() == null) || !event.getTimestamp().isBefore(eventFilter.startInstant());
-                        boolean beforeEnd = (eventFilter.endInstant() == null) || !event.getTimestamp().isAfter(eventFilter.endInstant());
-
-                        if (afterStart && beforeEnd) {
-                            eventList.add(event);
-                            log.info(event.toString());
-                        }
-                    });
+                if (records.isEmpty()) {
+                    continue;
                 }
+                List<Event<?, ?>> batch = new ArrayList<>(records.count());
+                for (ConsumerRecord<String, String> consumerRecord : records) {
+                    Event<?, ?> event = new Event<>(consumerRecord, keyType, valueType);
+                    if (matches(event, eventFilter)) {
+                        batch.add(event);
+                        log.info(event.toString());
+                    }
+                }
+                int polledCount = records.count();
+                Platform.runLater(() -> {
+                    totalEventsCount.set(totalEventsCount.get() + polledCount);
+                    eventList.addAll(batch);
+                });
             }
             consumer.wakeup();
             consumer.unsubscribe();
@@ -107,6 +110,12 @@ public class KafkaEventConsumer implements AutoCloseable {
             log.error("Exception occurred: ", e);
         }
         stageIdForConsumerStopping.remove(stageId);
+    }
+
+    private static boolean matches(Event<?, ?> event, EventFilter eventFilter) {
+        boolean afterStart = (eventFilter.startInstant() == null) || !event.getTimestamp().isBefore(eventFilter.startInstant());
+        boolean beforeEnd = (eventFilter.endInstant() == null) || !event.getTimestamp().isAfter(eventFilter.endInstant());
+        return afterStart && beforeEnd;
     }
 
     /**
