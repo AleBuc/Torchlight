@@ -84,7 +84,10 @@ public class EventDetailController {
     public void showEvent(Event event) {
         this.event = event;
         NumberFormat numbers = NumberFormat.getIntegerInstance();
-        titleLabel.setText("Message " + event.getKeyPreview());
+        boolean withKey = event.getKey() != null || event.getKeyError() != null;
+        titleLabel.setText(withKey
+                ? "Message " + event.getKeyPreview()
+                : "Message at offset " + numbers.format(event.getOffset()));
         timestampValue.setText(TIMESTAMP_FORMAT.format(event.getTimestamp()));
         partitionValue.setText(String.valueOf(event.getPartition()));
         offsetValue.setText(numbers.format(event.getOffset()));

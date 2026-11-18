@@ -41,4 +41,12 @@ class EventTest {
         assertThat(event.getKeyError()).isNotBlank();
         assertThat(event.getKeyPreview()).isEqualTo("Deserialization error");
     }
+
+    @Test
+    void nullKey_isShownAsNoKey() {
+        Event event = new Event(new ConsumerRecord<>("t", 0, 1L, null, "v".getBytes(StandardCharsets.UTF_8)),
+                DataType.STRING, DataType.STRING);
+
+        assertThat(event.getKeyPreview()).isEqualTo(Event.NO_KEY);
+    }
 }

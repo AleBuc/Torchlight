@@ -1,6 +1,7 @@
 package alebuc.torchlight.component;
 
 import alebuc.torchlight.model.Event;
+import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -19,8 +20,10 @@ import java.time.format.DateTimeFormatter;
  */
 public class EventListCell extends ListCell<Event> {
 
+    private static final PseudoClass NO_KEY = PseudoClass.getPseudoClass("no-key");
+
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneId.systemDefault());
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS xxx").withZone(ZoneId.systemDefault());
 
     private final NumberFormat numbers = NumberFormat.getIntegerInstance();
     private final Label timestamp = new Label();
@@ -62,6 +65,8 @@ public class EventListCell extends ListCell<Event> {
         partition.setText("P" + event.getPartition());
         offset.setText("offset " + numbers.format(event.getOffset()));
         key.setText(event.getKeyPreview());
+        // A message without key is common: said quietly, so that it does not look like a key named "null".
+        key.pseudoClassStateChanged(NO_KEY, event.getKey() == null && event.getKeyError() == null);
         valuePreview.setText(event.getValuePreview());
         setGraphic(content);
     }

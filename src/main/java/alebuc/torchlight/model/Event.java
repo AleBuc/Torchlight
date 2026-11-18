@@ -18,6 +18,10 @@ public class Event {
 
     static final String DESERIALIZATION_ERROR = "Deserialization error";
     /**
+     * Shown instead of a {@code null} key.
+     */
+    public static final String NO_KEY = "no key";
+    /**
      * Longest preview, enough to fill a wide list: the rest is cut by the list itself.
      */
     private static final int PREVIEW_LENGTH = 500;
@@ -98,7 +102,7 @@ public class Event {
      * @return the key on one line, shortened, for a list
      */
     public String getKeyPreview() {
-        return preview(key, keyError);
+        return keyError == null && key == null ? NO_KEY : preview(key, keyError);
     }
 
     /**

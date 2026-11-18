@@ -62,16 +62,6 @@
     -fx-text-fill: -torchlight-muted-text;
 }
 
-/* Small caption above a figure, such as TOPICS and PARTITIONS */
-.caption {
-    -fx-font-size: 11px;
-    -fx-text-fill: -torchlight-muted-text;
-}
-
-.figure {
-    -fx-font-size: 18px;
-}
-
 /* ---------- Buttons and icons ---------- */
 
 .icon {
@@ -193,6 +183,12 @@
 
 .event-cell .event-key {
     -fx-font-weight: bold;
+}
+
+.event-cell .event-key:no-key {
+    -fx-font-weight: normal;
+    -fx-font-style: italic;
+    -fx-text-fill: -torchlight-muted-text;
 }
 
 .event-cell .event-value {

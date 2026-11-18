@@ -2,7 +2,6 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.EventListCell;
 import alebuc.torchlight.component.Icons;
-import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.consumer.ReadBatch;
@@ -44,7 +43,6 @@ import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.TextAlignment;
 import javafx.scene.layout.VBox;
