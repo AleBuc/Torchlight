@@ -34,7 +34,7 @@
             </Label>
         </VBox>
         <Region HBox.hgrow="ALWAYS" />
-        <CheckBox fx:id="showHiddenTopicsCheckbox" mnemonicParsing="false" onAction="#refreshTopicList" text="Show hidden topics" />
+        <CheckBox fx:id="showHiddenTopicsCheckbox" mnemonicParsing="false" text="Show hidden topics" />
         <Button fx:id="refreshButton" mnemonicParsing="false" onAction="#refreshTopicList" text="Refresh" />
     </HBox>
     <TextField fx:id="topicSearchField" promptText="Search topic" />

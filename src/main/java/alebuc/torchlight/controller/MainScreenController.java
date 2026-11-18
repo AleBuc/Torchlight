@@ -2,10 +2,12 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
@@ -36,8 +38,14 @@ import java.util.ResourceBundle;
 @RequiredArgsConstructor
 public class MainScreenController implements Initializable {
     private final KafkaEventConsumer consumer;
-    private List<Topic> topics = List.of();
-    private final ObservableList<Topic> topicItems = FXCollections.observableArrayList();
+    /**
+     * All the topics of the cluster, as last loaded.
+     */
+    private final ObservableList<Topic> allTopics = FXCollections.observableArrayList();
+    /**
+     * The topics shown, according to the search text and to "Show hidden topics".
+     */
+    private final FilteredList<Topic> visibleTopics = new FilteredList<>(allTopics);
 
     @FXML
     private Label topicsCount;
@@ -101,21 +109,32 @@ public class MainScreenController implements Initializable {
     }
 
     private void showTopics(List<Topic> loadedTopics) {
-        topics = loadedTopics.stream()
-                .filter(topic -> showHiddenTopicsCheckbox.isSelected() || topic.getName().charAt(0) != '_')
-                .toList();
-        int tCount = topics.size();
-        int pCount = topics.stream().mapToInt(topic -> topic.getPartitions().size()).sum();
-        topicsCount.setText(String.valueOf(tCount));
-        partitionsCount.setText(String.valueOf(pCount));
-        setTopicList(topics);
+        allTopics.setAll(loadedTopics);
+        updateCounts();
+    }
+
+    /**
+     * Counts the topics and partitions of the cluster, hidden topics included only if they are shown.
+     */
+    private void updateCounts() {
+        List<Topic> counted = allTopics.stream().filter(this::isShownTopic).toList();
+        topicsCount.setText(String.valueOf(counted.size()));
+        partitionsCount.setText(String.valueOf(counted.stream().mapToInt(Topic::getPartitionsCount).sum()));
+    }
+
+    private boolean isShownTopic(Topic topic) {
+        return showHiddenTopicsCheckbox.isSelected() || !topic.getName().startsWith("_");
     }
 
     @Override
     public void initialize(URL url, ResourceBundle resourceBundle) {
         initTable();
+        // The list is filtered in place: neither typing nor refreshing rebuilds the rows, and the search text is kept.
+        visibleTopics.predicateProperty().bind(Bindings.createObjectBinding(
+                () -> topic -> isShownTopic(topic) && Strings.CI.contains(topic.getName(), topicSearchField.getText()),
+                topicSearchField.textProperty(), showHiddenTopicsCheckbox.selectedProperty()));
+        showHiddenTopicsCheckbox.selectedProperty().addListener((_, _, _) -> updateCounts());
         refreshTopicList(null);
-        topicSearchField.textProperty().addListener((_, _, _) -> setTopicList(filterTopicsByName()));
     }
 
     private void initTable() {
@@ -125,7 +144,7 @@ public class MainScreenController implements Initializable {
         actionsColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
         actionsColumn.setCellFactory(_ -> new ActionsCell());
 
-        SortedList<Topic> sortedTopics = new SortedList<>(topicItems);
+        SortedList<Topic> sortedTopics = new SortedList<>(visibleTopics);
         sortedTopics.comparatorProperty().bind(topicsTable.comparatorProperty());
         topicsTable.setItems(sortedTopics);
         topicsTable.getSortOrder().add(nameColumn);
@@ -141,16 +160,8 @@ public class MainScreenController implements Initializable {
         });
     }
 
-    private void setTopicList(List<Topic> topicList) {
-        topicItems.setAll(topicList);
-    }
-
     private void consumeTopic(Topic topic) {
         new ConsumerController(topic.getName(), consumer);
-    }
-
-    private List<Topic> filterTopicsByName() {
-        return topics.stream().filter(topic -> Strings.CI.contains(topic.getName(), topicSearchField.getText())).toList();
     }
 
     /**
