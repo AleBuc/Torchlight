@@ -101,7 +101,7 @@ public class KafkaEventConsumer implements AutoCloseable {
                     Event<?, ?> event = new Event<>(consumerRecord, keyType, valueType);
                     if (matches(event, eventFilter)) {
                         batch.add(event);
-                        log.info(event.toString());
+                        log.debug("{}", event);
                     }
                 }
                 int polledCount = records.count();
