@@ -15,6 +15,7 @@
     -torchlight-selected-row: derive(-torchlight-accent, -68%);
     -torchlight-hover-row: derive(-fx-control-inner-background, 6%);
     -torchlight-code-background: derive(-fx-background, 6%);
+    -torchlight-sidebar: derive(-fx-background, -12%);
     -torchlight-live: #4cb860;
     -torchlight-paused: #e0a33a;
     -torchlight-idle: derive(-fx-text-background-color, -50%);

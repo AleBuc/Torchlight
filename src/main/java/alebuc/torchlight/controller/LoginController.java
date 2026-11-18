@@ -319,6 +319,7 @@ public class LoginController {
             FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("ui.fxml"));
             loader.setControllerFactory(context::getBean);
             Parent root = loader.load();
+            context.getBean(MainScreenController.class).setConnection(profileName.getText(), brokerUrl);
             Stage stage = new Stage();
             // Reminds which cluster the window is connected to.
             stage.setTitle("Torchlight — " + brokerUrl);
