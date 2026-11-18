@@ -24,9 +24,7 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
-import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -39,8 +37,7 @@ import java.util.UUID;
 import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 
 @Slf4j
-@RequiredArgsConstructor
-public class ConsumerController extends GridPane {
+public class ConsumerController {
 
     private final KafkaEventConsumer consumer;
     private static final int MAX_ITEMS = 50;
@@ -121,7 +118,6 @@ public class ConsumerController extends GridPane {
 
             stage.setScene(scene);
             stage.setTitle("Consume " + topicName);
-            stage.show();
             this.init(topicName);
 
         } catch (IOException e) {

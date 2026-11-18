@@ -4,14 +4,13 @@ import alebuc.torchlight.consumer.KafkaEventConsumer;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 
 
 @RequiredArgsConstructor
-public class TopicPaneContentController extends HBox {
+public class TopicPaneContentController {
 
     private final KafkaEventConsumer consumer;
 

@@ -4,14 +4,13 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.utils.ValueUtils;
 import javafx.fxml.FXML;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 
 @RequiredArgsConstructor
-public class EventDetailController extends TabPane {
+public class EventDetailController {
 
     @FXML
     private TextArea keyTextField;
