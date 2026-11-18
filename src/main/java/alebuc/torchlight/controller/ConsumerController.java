@@ -19,14 +19,18 @@ import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
@@ -244,26 +248,37 @@ public class ConsumerController {
                 return new Task<>() {
                     @Override
                     protected Void call() {
-                        try {
-                            consumer.processEvents(
-                                    stageId,
-                                    topicName.getText(),
-                                    limitedList,
-                                    filterBuilder.build(),
-                                    totalEventsCountValue,
-                                    keyTypeChoice.getValue(),
-                                    valueTypeChoice.getValue()
-                            );
-                        } catch (Exception e) {
-                            log.error(String.valueOf(e));
-                        }
+                        consumer.processEvents(
+                                stageId,
+                                topicName.getText(),
+                                limitedList,
+                                filterBuilder.build(),
+                                totalEventsCountValue,
+                                keyTypeChoice.getValue(),
+                                valueTypeChoice.getValue()
+                        );
                         return null;
                     }
                 };
             }
         };
+        consumerService.setOnFailed(_ -> onConsumptionFailed(consumerService.getException()));
         consumerService.start();
         consumeButton.setText("Stop");
+    }
+
+    /**
+     * Shows why the reading failed, and puts the window back in its stopped state.
+     */
+    private void onConsumptionFailed(Throwable failure) {
+        consumeButton.setText("Consume");
+        toggleFilters();
+        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
+        alert.setTitle("Torchlight");
+        alert.setHeaderText("Could not read the topic " + topicName.getText());
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.initOwner(consumeButton.getScene().getWindow());
+        alert.show();
     }
 
     /**

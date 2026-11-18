@@ -21,7 +21,6 @@ import org.apache.kafka.common.errors.WakeupException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +66,8 @@ public class KafkaEventConsumer implements AutoCloseable {
      * @param totalEventsCount a mutable counter to track the total number of processed events.
      * @param keyType          data type of the event key for deserialization.
      * @param valueType        data type of the event value for deserialization.
+     * @throws IllegalStateException if the topic does not exist
+     * @throws org.apache.kafka.common.KafkaException if the reading fails, for instance if the cluster cannot be reached
      */
     public void processEvents(UUID stageId,
                               String topicName,
@@ -75,19 +76,15 @@ public class KafkaEventConsumer implements AutoCloseable {
                               LongProperty totalEventsCount,
                               DataType keyType,
                               DataType valueType) {
-        if (kafkaProperties == null) {
-            log.error("Kafka properties not found.");
-            return;
-        }
-        Topic topic = topicByName.get(topicName);
-        Collection<TopicPartition> partitions = CollectionUtils.collect(topic.getPartitions(),
-                partition -> new TopicPartition(topicName, partition.getIndex()));
-        if (CollectionUtils.isEmpty(partitions)) {
-            log.warn("No partition found for topic {}", topicName);
-            return;
-        }
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(kafkaProperties.getProperties())) {
             runningConsumers.put(stageId, consumer);
+            // Asked to the cluster rather than taken from the topic list, which may be outdated.
+            List<TopicPartition> partitions = CollectionUtils.emptyIfNull(consumer.partitionsFor(topicName)).stream()
+                    .map(partitionInfo -> new TopicPartition(topicName, partitionInfo.partition()))
+                    .toList();
+            if (partitions.isEmpty()) {
+                throw new IllegalStateException("Topic " + topicName + " does not exist.");
+            }
             consumer.assign(partitions);
             log.info("Start consumption of topic {}.", topicName);
             while (!stageIdForConsumerStopping.contains(stageId)) {
@@ -109,10 +106,14 @@ public class KafkaEventConsumer implements AutoCloseable {
                     eventList.addAll(batch);
                 });
             }
-        } catch (WakeupException _) {
+        } catch (WakeupException e) {
+            if (!stageIdForConsumerStopping.contains(stageId)) {
+                throw e;
+            }
             log.info("Consumption of topic {} stopped.", topicName);
-        } catch (Exception e) {
-            log.error("Exception occurred: ", e);
+        } catch (RuntimeException e) {
+            log.error("Consumption of topic {} failed.", topicName, e);
+            throw e;
         } finally {
             runningConsumers.remove(stageId);
             stageIdForConsumerStopping.remove(stageId);
