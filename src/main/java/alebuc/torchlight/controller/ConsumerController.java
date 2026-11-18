@@ -31,11 +31,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.skin.ListViewSkin;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -57,7 +60,8 @@ import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 public class ConsumerController {
 
     private final KafkaEventConsumer consumer;
-    private static final int MAX_ITEMS = 50;
+    private static final List<Integer> LIST_SIZES = List.of(50, 100, 500, 1_000, 5_000);
+    private static final int DEFAULT_LIST_SIZE = 100;
 
     @FXML
     private Label topicName;
@@ -72,7 +76,7 @@ public class ConsumerController {
      */
     private final LongProperty totalEventsCountValue = new SimpleLongProperty(0);
     /**
-     * Number of messages retained by the filters; only the last {@value MAX_ITEMS} are displayed.
+     * Number of messages retained by the filters; only the last ones, up to the chosen list size, are displayed.
      */
     private final LongProperty retainedEventsCountValue = new SimpleLongProperty(0);
 
@@ -111,6 +115,12 @@ public class ConsumerController {
 
     @FXML
     private Label readingStatus;
+
+    @FXML
+    private ChoiceBox<Integer> listSizeChoice;
+
+    @FXML
+    private CheckBox followCheckBox;
 
     private final Service<Void> consumerService = createConsumerService();
     private TopicReading reading;
@@ -206,12 +216,20 @@ public class ConsumerController {
         this.endTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
 
         bindFilters();
+        listSizeChoice.getItems().setAll(LIST_SIZES);
+        listSizeChoice.setValue(DEFAULT_LIST_SIZE);
+        listSizeChoice.valueProperty().addListener((_, _, size) -> applyListSize(size));
+        followCheckBox.selectedProperty().addListener((_, _, follow) -> {
+            if (follow && !limitedList.isEmpty()) {
+                eventListView.scrollTo(limitedList.size() - 1);
+            }
+        });
         statusTimeline.setCycleCount(Animation.INDEFINITE);
         statusTimeline.play();
         updateStatus();
 
         bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
-                "Messages in the list: the last %d retained ones at most.".formatted(MAX_ITEMS));
+                "Messages in the list: the last retained ones, up to the list size.");
         bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
                 "Messages read that match the filters.");
         bindCounter(totalEventsCount, "Read", totalEventsCountValue,
@@ -349,19 +367,54 @@ public class ConsumerController {
     }
 
     /**
-     * Adds events to the list, keeping only the last {@value MAX_ITEMS}. The list is trimmed before adding,
-     * since it cannot be modified from one of its own listeners.
+     * Adds events to the list, keeping only the last ones up to the chosen list size. The list is trimmed before
+     * adding, since it cannot be modified from one of its own listeners.
+     * <p>
+     * With "Follow new messages", the list scrolls to the newest message. Otherwise the rows on screen stay in
+     * place, although the oldest messages are removed above them.
      */
     private void addToLimitedList(List<Event> events) {
-        if (events.size() >= MAX_ITEMS) {
-            limitedList.setAll(events.subList(events.size() - MAX_ITEMS, events.size()));
-            return;
+        int maxItems = listSizeChoice.getValue();
+        int firstVisible = firstVisibleIndex();
+        int removed;
+        if (events.size() >= maxItems) {
+            removed = limitedList.size();
+            limitedList.setAll(events.subList(events.size() - maxItems, events.size()));
+        } else {
+            removed = Math.max(0, limitedList.size() + events.size() - maxItems);
+            if (removed > 0) {
+                limitedList.remove(0, removed);
+            }
+            limitedList.addAll(events);
         }
-        int overflow = limitedList.size() + events.size() - MAX_ITEMS;
-        if (overflow > 0) {
-            limitedList.remove(0, overflow);
+        if (followCheckBox.isSelected()) {
+            eventListView.scrollTo(limitedList.size() - 1);
+        } else if (removed > 0 && firstVisible >= 0) {
+            eventListView.scrollTo(Math.max(0, firstVisible - removed));
         }
-        limitedList.addAll(events);
+    }
+
+    /**
+     * Applies a new list size, by dropping the oldest messages if the list is too long.
+     */
+    private void applyListSize(int maxItems) {
+        if (limitedList.size() > maxItems) {
+            limitedList.remove(0, limitedList.size() - maxItems);
+        }
+    }
+
+    /**
+     * @return the index of the first row on screen, {@code -1} if unknown
+     */
+    private int firstVisibleIndex() {
+        if (eventListView.getSkin() instanceof ListViewSkin<?> skin) {
+            for (Node child : skin.getChildren()) {
+                if (child instanceof VirtualFlow<?> flow && flow.getFirstVisibleCell() != null) {
+                    return flow.getFirstVisibleCell().getIndex();
+                }
+            }
+        }
+        return -1;
     }
 
     private EventFilter buildEventFilter() {
