@@ -23,8 +23,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
@@ -170,12 +172,17 @@ public class MainScreenController implements Initializable {
     private class ActionsCell extends TableCell<Topic, Topic> {
         private final Button consumeButton = new Button("Consume");
         private final Button produceButton = new Button("Produce");
-        private final HBox buttons = new HBox(6.0, consumeButton, produceButton);
+        /**
+         * A disabled button gets no mouse event, so its tooltip is installed on this wrapper instead.
+         */
+        private final StackPane produceWrapper = new StackPane(produceButton);
+        private final HBox buttons = new HBox(6.0, consumeButton, produceWrapper);
 
         ActionsCell() {
             consumeButton.setMinWidth(Region.USE_PREF_SIZE);
             produceButton.setMinWidth(Region.USE_PREF_SIZE);
             produceButton.setDisable(true);
+            Tooltip.install(produceWrapper, new Tooltip("Producing messages is not available yet."));
             consumeButton.setOnAction(_ -> consumeTopic(getItem()));
         }
 

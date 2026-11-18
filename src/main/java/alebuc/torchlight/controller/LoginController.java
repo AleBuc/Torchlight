@@ -285,7 +285,8 @@ public class LoginController {
             loader.setControllerFactory(context::getBean);
             Parent root = loader.load();
             Stage stage = new Stage();
-            stage.setTitle("Torchlight");
+            // Reminds which cluster the window is connected to.
+            stage.setTitle("Torchlight — " + brokerUrl);
             stage.setScene(new Scene(root));
             Stage loginStage = (Stage) connectButton.getScene().getWindow();
             loginStage.close();
