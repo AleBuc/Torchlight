@@ -1,6 +1,7 @@
 package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.EventListCell;
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
@@ -43,8 +44,10 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
 import javafx.util.Duration;
 import lombok.Setter;
 import lombok.Getter;
@@ -103,14 +106,17 @@ public class ConsumerController {
     @FXML
     private TimeSpinner endTimeChoice;
 
+    /**
+     * "100 shown · 300 matched · 300 read": the messages in the list, retained by the filters, and read.
+     */
     @FXML
-    private Label filteredEventsCount;
+    private Label countersLabel;
 
+    /**
+     * Explains a pause whose filters were changed.
+     */
     @FXML
-    private Label totalEventsCount;
-
-    @FXML
-    private Label retainedEventsCount;
+    private Label readingHint;
 
     @FXML
     private Button consumeButton;
@@ -225,22 +231,34 @@ public class ConsumerController {
         statusTimeline.play();
         updateStatus();
 
-        bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
-                "Messages in the list: the last retained ones, up to the list size.");
-        bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
-                "Messages read that match the filters.");
-        bindCounter(totalEventsCount, "Read", totalEventsCountValue,
-                "Messages read from the topic since the reading started.");
+        bindCounters();
+        consumeButton.setGraphic(Icons.PLAY.create(12));
+        Circle stateDot = new Circle(3.5);
+        stateDot.getStyleClass().add("state-dot");
+        readingStatus.setGraphic(stateDot);
+        // Esc closes the detail, wherever the focus is in the tab.
+        content.addEventHandler(KeyEvent.KEY_PRESSED, keyEvent -> {
+            if (keyEvent.getCode() == KeyCode.ESCAPE && shownEvent.get() != null) {
+                closeDetail();
+                keyEvent.consume();
+            }
+        });
     }
 
     /**
-     * Shows a counter as "Label: 12,345", with the thousands separator of the user's locale.
+     * Shows the counters on one line, with the thousands separator of the user's locale.
      */
-    private static void bindCounter(Label label, String name, NumberExpression count, String description) {
+    private void bindCounters() {
         NumberFormat format = NumberFormat.getIntegerInstance();
-        label.textProperty().bind(Bindings.createStringBinding(
-                () -> name + ": " + format.format(count.longValue()), count));
-        label.setTooltip(new Tooltip(description));
+        NumberExpression shown = Bindings.size(limitedList);
+        countersLabel.textProperty().bind(Bindings.createStringBinding(
+                () -> "%s shown · %s matched · %s read".formatted(format.format(shown.longValue()),
+                        format.format(retainedEventsCountValue.get()), format.format(totalEventsCountValue.get())),
+                shown, retainedEventsCountValue, totalEventsCountValue));
+        countersLabel.setTooltip(new Tooltip("""
+                Shown: messages in the list, the last matched ones up to the "Keep" size.
+                Matched: messages read that match the filters.
+                Read: messages read from the topic since the reading started."""));
     }
 
     /**
@@ -252,8 +270,11 @@ public class ConsumerController {
         detailController = new EventDetailController();
         loader.setController(detailController);
         Node detail = loader.load();
+        detailController.setOnClose(this::closeDetail);
         Label placeholder = new Label("Select a message to see its detail.");
+        placeholder.getStyleClass().add("muted");
         StackPane detailPane = new StackPane(placeholder, detail);
+        detailPane.getStyleClass().add("detail-pane");
         detail.visibleProperty().bind(Bindings.isNotNull(shownEvent));
         placeholder.visibleProperty().bind(Bindings.isNull(shownEvent));
         detailPane.setMinWidth(0.0);
@@ -273,6 +294,15 @@ public class ConsumerController {
                 keyEvent.consume();
             }
         });
+    }
+
+    /**
+     * Closes the detail and clears the selection, giving the focus back to the list.
+     */
+    private void closeDetail() {
+        eventListView.getSelectionModel().clearSelection();
+        shownEvent.set(null);
+        eventListView.requestFocus();
     }
 
     /**
@@ -303,12 +333,12 @@ public class ConsumerController {
             } else {
                 reading.resume();
                 paused.set(false);
-                consumeButton.setText("Pause");
+                showConsumeAction("Pause", Icons.PAUSE);
             }
         } else {
             reading.pause();
             paused.set(true);
-            consumeButton.setText("Resume");
+            showConsumeAction("Resume", Icons.PLAY);
         }
         updateStatus();
     }
@@ -326,7 +356,7 @@ public class ConsumerController {
         retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
         consumerService.restart();
-        consumeButton.setText("Pause");
+        showConsumeAction("Pause", Icons.PAUSE);
     }
 
     private List<Object> currentSettings() {
@@ -339,17 +369,31 @@ public class ConsumerController {
         return readingSettings != null && !readingSettings.equals(currentSettings());
     }
 
+    private void showConsumeAction(String text, Icons icon) {
+        consumeButton.setText(text);
+        consumeButton.setGraphic(icon.create(12));
+    }
+
+    /**
+     * Shows the state of the reading in its tag: not reading, reading with its rate, or paused.
+     */
     private void updateStatus() {
         long count = totalEventsCountValue.get();
+        String state;
         if (reading == null) {
             readingStatus.setText("Not reading");
+            state = "state-idle";
         } else if (paused.get()) {
-            readingStatus.setText(filtersChanged()
-                    ? "Paused: the topic will be read again with the new filters"
-                    : "Paused");
+            readingStatus.setText("Paused");
+            state = "state-paused";
         } else {
-            readingStatus.setText("Reading: %d messages/s".formatted(Math.max(0L, count - lastStatusCount)));
+            readingStatus.setText("Reading · %d msg/s".formatted(Math.max(0L, count - lastStatusCount)));
+            state = "state-reading";
         }
+        readingStatus.getStyleClass().removeAll("state-idle", "state-paused", "state-reading");
+        readingStatus.getStyleClass().add(state);
+        boolean willReadAgain = reading != null && paused.get() && filtersChanged();
+        readingHint.setText(willReadAgain ? "The topic will be read again with the new filters." : null);
         lastStatusCount = count;
     }
 
@@ -486,7 +530,7 @@ public class ConsumerController {
         reading = null;
         paused.set(false);
         updateStatus();
-        consumeButton.setText("Consume");
+        showConsumeAction("Consume", Icons.PLAY);
         Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
         alert.setTitle("Torchlight");
         alert.setHeaderText("Could not read the topic " + topicName.getText());

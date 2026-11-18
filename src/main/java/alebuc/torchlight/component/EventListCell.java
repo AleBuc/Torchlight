@@ -2,11 +2,14 @@ package alebuc.torchlight.component;
 
 import alebuc.torchlight.model.Event;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
@@ -19,20 +22,31 @@ public class EventListCell extends ListCell<Event> {
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneId.systemDefault());
 
-    private final Label header = new Label();
+    private final NumberFormat numbers = NumberFormat.getIntegerInstance();
+    private final Label timestamp = new Label();
+    private final Label partition = new Label();
+    private final Label offset = new Label();
+    private final Label key = new Label();
+    private final HBox header = new HBox(8.0, timestamp, partition, offset, key);
     private final Label valuePreview = new Label();
-    private final VBox content = new VBox(2.0, header, valuePreview);
+    private final VBox content = new VBox(4.0, header, valuePreview);
 
     public EventListCell() {
         getStyleClass().add("event-cell");
-        header.getStyleClass().add("event-header");
+        timestamp.getStyleClass().add("event-meta");
+        partition.getStyleClass().add("partition-chip");
+        offset.getStyleClass().add("event-meta");
+        key.getStyleClass().add("event-key");
         valuePreview.getStyleClass().add("event-value");
-        header.setTextOverrun(OverrunStyle.ELLIPSIS);
+        header.setAlignment(Pos.CENTER_LEFT);
+        key.setMinWidth(0.0);
+        key.setTextOverrun(OverrunStyle.ELLIPSIS);
         valuePreview.setTextOverrun(OverrunStyle.ELLIPSIS);
-        content.setPadding(new Insets(2.0, 0.0, 2.0, 0.0));
+        content.setPadding(new Insets(6.0, 4.0, 6.0, 4.0));
         // The cell takes the width of the list, so the labels are truncated instead of scrolling.
         content.setMinWidth(0.0);
         content.setPrefWidth(1.0);
+        header.setMinWidth(0.0);
         setPrefWidth(0.0);
     }
 
@@ -44,9 +58,10 @@ public class EventListCell extends ListCell<Event> {
             setGraphic(null);
             return;
         }
-        header.setText("%s  ·  partition %d  ·  offset %d  ·  key %s".formatted(
-                TIMESTAMP_FORMAT.format(event.getTimestamp()), event.getPartition(), event.getOffset(),
-                event.getKeyPreview()));
+        timestamp.setText(TIMESTAMP_FORMAT.format(event.getTimestamp()));
+        partition.setText("P" + event.getPartition());
+        offset.setText("offset " + numbers.format(event.getOffset()));
+        key.setText(event.getKeyPreview());
         valuePreview.setText(event.getValuePreview());
         setGraphic(content);
     }

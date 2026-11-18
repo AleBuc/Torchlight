@@ -1,22 +1,27 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.model.Event;
 import alebuc.torchlight.utils.ValueUtils;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
 import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import lombok.Setter;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 
+import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Shows one message: its metadata, its key on one line, and its value on the whole height.
+ * Shows one message: a title, its metadata, then its value on the whole height and its headers.
  */
 public class EventDetailController {
 
@@ -24,9 +29,19 @@ public class EventDetailController {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS xxx").withZone(ZoneId.systemDefault());
 
     @FXML
-    private Label metadataLabel;
+    private Label titleLabel;
     @FXML
-    private TextField keyTextField;
+    private Button closeButton;
+    @FXML
+    private Label timestampValue;
+    @FXML
+    private Label partitionValue;
+    @FXML
+    private Label offsetValue;
+    @FXML
+    private Label keyValue;
+    @FXML
+    private Tab headersTab;
     @FXML
     private Label valueTypeLabel;
     @FXML
@@ -35,11 +50,23 @@ public class EventDetailController {
     private TextArea headersTextField;
     @FXML
     private CheckBox headersAsHexCheckBox;
+    @FXML
+    private Button copyValueButton;
+
+    /**
+     * Called when the user closes the detail.
+     */
+    @Setter
+    private Runnable onClose = () -> {
+    };
 
     private Event event;
 
     @FXML
     public void initialize() {
+        closeButton.setGraphic(Icons.CLOSE.create(14));
+        closeButton.setTooltip(new Tooltip("Close the detail (Esc)"));
+        copyValueButton.setGraphic(Icons.COPY.create(14));
         headersAsHexCheckBox.selectedProperty().addListener((_, _, hex) -> {
             if (event != null) {
                 headersTextField.setText(headersAsString(event.getHeaders(), hex));
@@ -52,12 +79,16 @@ public class EventDetailController {
      */
     public void showEvent(Event event) {
         this.event = event;
-        metadataLabel.setText("%s  ·  partition %d  ·  offset %d  ·  %s".formatted(event.getTopic(),
-                event.getPartition(), event.getOffset(), TIMESTAMP_FORMAT.format(event.getTimestamp())));
-        // A key is meant to be short: it is shown on one line.
-        keyTextField.setText(event.getKeyPreview());
+        NumberFormat numbers = NumberFormat.getIntegerInstance();
+        titleLabel.setText("Message " + event.getKeyPreview());
+        timestampValue.setText(TIMESTAMP_FORMAT.format(event.getTimestamp()));
+        partitionValue.setText(String.valueOf(event.getPartition()));
+        offsetValue.setText(numbers.format(event.getOffset()));
+        keyValue.setText(event.getKeyPreview());
         valueTypeLabel.setText(event.getValueType().getName());
         valueTextField.setText(event.getValueAsString());
+        int headerCount = event.getHeaders().toArray().length;
+        headersTab.setText("Headers (%d)".formatted(headerCount));
         headersTextField.setText(headersAsString(event.getHeaders(), headersAsHexCheckBox.isSelected()));
     }
 
@@ -66,6 +97,11 @@ public class EventDetailController {
      */
     public void focusValue() {
         valueTextField.requestFocus();
+    }
+
+    @FXML
+    void close() {
+        onClose.run();
     }
 
     @FXML
