@@ -2,21 +2,26 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
+import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
 import javafx.scene.Node;
 import javafx.scene.control.Accordion;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Region;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
@@ -28,7 +33,7 @@ import java.util.ResourceBundle;
 @RequiredArgsConstructor
 public class MainScreenController implements Initializable {
     private final KafkaEventConsumer consumer;
-    private List<Topic> topics;
+    private List<Topic> topics = List.of();
 
     @FXML
     private Label topicsCount;
@@ -48,15 +53,42 @@ public class MainScreenController implements Initializable {
     @FXML
     private TextField topicSearchField;
 
+    /**
+     * Loads the topic list on a background thread, since it waits for the cluster: the window stays responsive
+     * and "Refresh" is disabled meanwhile.
+     */
     @FXML
     void refreshTopicList(ActionEvent event) {
-        log.info("refresh list");
-        if (showHiddenTopicsCheckbox.isSelected()) {
-            topics = consumer.getTopics();
-            topics.sort(Comparator.comparing(Topic::getName, Comparator.naturalOrder()));
-        } else {
-            topics = consumer.getTopics().stream().filter(topic -> topic.getName().charAt(0) != '_').sorted(Comparator.comparing(Topic::getName, Comparator.naturalOrder())).toList();
+        log.info("Refreshing the topic list.");
+        Task<List<Topic>> loading = new Task<>() {
+            @Override
+            protected List<Topic> call() {
+                return consumer.getTopics();
+            }
+        };
+        loading.setOnSucceeded(_ -> showTopics(loading.getValue()));
+        loading.setOnFailed(_ -> onLoadingFailed(loading.getException()));
+        refreshButton.disableProperty().bind(loading.runningProperty());
+        Thread.ofPlatform().name("torchlight-topics").daemon().start(loading);
+    }
+
+    private void onLoadingFailed(Throwable failure) {
+        log.warn("Could not load the topic list", failure);
+        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
+        alert.setTitle("Torchlight");
+        alert.setHeaderText("Could not load the topic list");
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        if (refreshButton.getScene() != null && refreshButton.getScene().getWindow() != null) {
+            alert.initOwner(refreshButton.getScene().getWindow());
         }
+        alert.show();
+    }
+
+    private void showTopics(List<Topic> loadedTopics) {
+        topics = loadedTopics.stream()
+                .filter(topic -> showHiddenTopicsCheckbox.isSelected() || topic.getName().charAt(0) != '_')
+                .sorted(Comparator.comparing(Topic::getName, Comparator.naturalOrder()))
+                .toList();
         int tCount = topics.size();
         int pCount = topics.stream().mapToInt(topic -> topic.getPartitions().size()).sum();
         topicsCount.setText(String.valueOf(tCount));

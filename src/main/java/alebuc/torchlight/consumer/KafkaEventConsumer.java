@@ -22,7 +22,6 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +36,7 @@ public class KafkaEventConsumer implements AutoCloseable {
 
     private final KafkaConsumer<byte[], byte[]> menuConsumer;
     private final KafkaProperties kafkaProperties;
-    Map<String, Topic> topicByName;
+    private volatile Map<String, Topic> topicByName = Map.of();
     /**
      * Readings to stop, filled from the JavaFX thread and read by the reading threads.
      */
@@ -133,49 +132,41 @@ public class KafkaEventConsumer implements AutoCloseable {
      *
      * @throws org.apache.kafka.common.errors.TimeoutException if the cluster does not answer in time
      */
-    public void checkConnection() {
+    public synchronized void checkConnection() {
         menuConsumer.listTopics();
     }
 
     /**
-     * Retrieves broker topic list.
+     * Retrieves broker topic list, with the offsets of each partition. Blocks while the cluster answers,
+     * so it should not be called on the JavaFX application thread.
+     * <p>
+     * Synchronized since {@link KafkaConsumer} is not thread-safe.
      *
      * @return a list of {@link Topic}
      */
-    public List<Topic> getTopics() {
+    public synchronized List<Topic> getTopics() {
         Map<String, List<PartitionInfo>> topicMap = menuConsumer.listTopics();
-        Map<String, List<TopicPartition>> topicPartitionsByTopic = topicMap.entrySet().stream()
-                .map(entry -> {
-                    String topicName = entry.getKey();
-                    return entry.getValue().stream().map(partitionInfo -> new TopicPartition(topicName, partitionInfo.partition())).toList();
-                })
-                .collect(Collectors.toMap(partitions -> partitions.getFirst().topic(), Function.identity()));
+        List<TopicPartition> allPartitions = topicMap.values().stream()
+                .flatMap(List::stream)
+                .map(partitionInfo -> new TopicPartition(partitionInfo.topic(), partitionInfo.partition()))
+                .toList();
+        // One request for all the partitions of all the topics, for each bound.
+        Map<TopicPartition, Long> minOffsetByPartition = menuConsumer.beginningOffsets(allPartitions);
+        Map<TopicPartition, Long> maxOffsetByPartition = menuConsumer.endOffsets(allPartitions);
         List<Topic> topics = new ArrayList<>();
-        for (Map.Entry<String, List<TopicPartition>> entry : topicPartitionsByTopic.entrySet()) {
+        for (Map.Entry<String, List<PartitionInfo>> entry : topicMap.entrySet()) {
             Topic.TopicBuilder topicBuilder = Topic.builder();
             topicBuilder.name(entry.getKey());
-            Map<TopicPartition, Long> minOffsetByPartition = getMinOffsets(entry.getValue());
-            Map<TopicPartition, Long> maxOffsetByPartition = getMaxOffsets(entry.getValue());
-            for (TopicPartition topicPartition : entry.getValue()) {
-                Partition partition = new Partition(topicPartition.partition(), minOffsetByPartition.get(topicPartition), maxOffsetByPartition.get(topicPartition));
-                topicBuilder.partition(partition);
+            for (PartitionInfo partitionInfo : entry.getValue()) {
+                TopicPartition topicPartition = new TopicPartition(partitionInfo.topic(), partitionInfo.partition());
+                topicBuilder.partition(new Partition(topicPartition.partition(),
+                        minOffsetByPartition.getOrDefault(topicPartition, 0L),
+                        maxOffsetByPartition.getOrDefault(topicPartition, 0L)));
             }
             topics.add(topicBuilder.build());
         }
         this.topicByName = topics.stream().collect(Collectors.toMap(Topic::getName, Function.identity()));
         return topics;
-    }
-
-    private Map<TopicPartition, Long> getMinOffsets(List<TopicPartition> topicPartitions) {
-        menuConsumer.assign(topicPartitions);
-        menuConsumer.seekToBeginning(Collections.emptySet());
-        return topicPartitions.stream().collect(Collectors.toMap(Function.identity(), menuConsumer::position));
-    }
-
-    private Map<TopicPartition, Long> getMaxOffsets(List<TopicPartition> topicPartitions) {
-        menuConsumer.assign(topicPartitions);
-        menuConsumer.seekToEnd(Collections.emptySet());
-        return topicPartitions.stream().collect(Collectors.toMap(Function.identity(), menuConsumer::position));
     }
 
     /**
@@ -196,7 +187,7 @@ public class KafkaEventConsumer implements AutoCloseable {
      * Closes the underlying Kafka consumer. Called by Spring when the application context is closed.
      */
     @Override
-    public void close() {
+    public synchronized void close() {
         menuConsumer.close();
     }
 
