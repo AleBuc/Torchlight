@@ -16,6 +16,7 @@
     -torchlight-code-background: derive(-fx-background, 2%);
     -torchlight-sidebar: derive(-fx-background, -2%);
     /* State colors: only on the small dot of the state tag */
+    -torchlight-danger: #b3261e;
     -torchlight-live: #2e8540;
     -torchlight-paused: #b7791f;
     -torchlight-idle: derive(-fx-text-background-color, 55%);
@@ -485,4 +486,59 @@
 
 .topics-table .actions-cell {
     -fx-alignment: center-right;
+}
+
+/* ---------- Login ---------- */
+
+/* Saved profiles: flat rows in the sidebar, the selected one highlighted like a navigation entry */
+.profile-list {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.profile-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 8 10 8 10;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.profile-list .list-cell:filled:hover {
+    -fx-background-color: -torchlight-border-subtle;
+}
+
+.list-view.profile-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.list-view.profile-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+    -fx-background-color: -torchlight-selected-row;
+}
+
+.list-view.profile-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:focused:selected {
+    -fx-background-color: -fx-focus-color, -torchlight-selected-row;
+    -fx-background-insets: 0, 1.5;
+}
+
+.profile-list .list-cell .label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.profile-list .list-cell .label.muted {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+/* A destructive action shown as text, away from the main actions */
+.danger-link {
+    -fx-background-color: transparent;
+    -fx-text-fill: -torchlight-danger;
+    -fx-padding: 6 4 6 4;
+}
+
+.danger-link:hover {
+    -fx-underline: true;
+}
+
+.danger-link:focused {
+    -fx-background-color: -fx-focus-color, -fx-background;
+    -fx-background-insets: 0, 1.5;
+    -fx-background-radius: 4;
 }

@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.configuration.AppConfiguration;
 import alebuc.torchlight.configuration.KafkaProperties;
@@ -14,6 +15,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -26,10 +28,12 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.VBox;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
@@ -82,7 +86,7 @@ public class LoginController {
     @FXML
     private ListView<Login> profileListView;
     @FXML
-    private GridPane formPane;
+    private VBox formPane;
     @FXML
     private TextField profileName;
     @FXML
@@ -92,25 +96,23 @@ public class LoginController {
     @FXML
     private ChoiceBox<LoginType> loginType;
     @FXML
-    private Label usernameLabel;
+    private HBox credentialsRow;
     @FXML
     private TextField username;
-    @FXML
-    private Label secretLabel;
     @FXML
     private PasswordField secret;
     @FXML
     private CheckBox tls;
     @FXML
-    private Label truststoreLabel;
-    @FXML
-    private HBox truststoreBox;
+    private VBox truststoreField;
     @FXML
     private TextField truststorePath;
     @FXML
     private ProgressIndicator connectionProgress;
     @FXML
     private Label connectionStatus;
+    @FXML
+    private Button newProfileButton;
     @FXML
     private Button deleteProfileButton;
     @FXML
@@ -137,14 +139,13 @@ public class LoginController {
         loginType.setValue(LoginType.DEFAULT);
         updateCredentialsFields(loginType.getValue());
 
-        profileListView.setPlaceholder(new Label("No saved profiles"));
-        profileListView.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(Login login, boolean empty) {
-                super.updateItem(login, empty);
-                setText(empty || login == null ? null : login.name());
-            }
-        });
+        Label noProfile = new Label("No saved profile yet.\nFill the form, then \"Save & connect\".");
+        noProfile.getStyleClass().add("muted");
+        noProfile.setWrapText(true);
+        profileListView.setPlaceholder(noProfile);
+        profileListView.setCellFactory(listView -> new ProfileCell());
+        newProfileButton.setGraphic(Icons.ADD.create(16));
+        newProfileButton.disableProperty().bind(connecting);
         profileListView.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldValue, newValue) -> {
                     if (newValue != null && !reloadingProfiles) {
@@ -183,6 +184,16 @@ public class LoginController {
     private void fillDefaults() {
         hostname.setText(DEFAULT_HOST);
         port.setText(DEFAULT_PORT);
+    }
+
+    /**
+     * Starts a new profile: clears the form, fills it with a local cluster and moves to the profile name.
+     */
+    @FXML
+    void onNewProfileButtonAction(ActionEvent event) {
+        clearForm();
+        fillDefaults();
+        profileName.requestFocus();
     }
 
     @FXML
@@ -474,11 +485,11 @@ public class LoginController {
     private void updateCredentialsFields(LoginType type) {
         LoginType effectiveType = Optional.ofNullable(type).orElse(LoginType.DEFAULT);
         boolean credentials = effectiveType.isCredentials();
-        show(credentials, usernameLabel, username, secretLabel, secret);
+        show(credentials, credentialsRow);
         username.setDisable(!credentials);
         secret.setDisable(!credentials);
         show(effectiveType.isSasl(), tls);
-        show(usesTls(effectiveType), truststoreLabel, truststoreBox);
+        show(usesTls(effectiveType), truststoreField);
     }
 
     private boolean usesTls(LoginType type) {
@@ -521,5 +532,44 @@ public class LoginController {
 
     private Window getWindow() {
         return connectButton.getScene() == null ? null : connectButton.getScene().getWindow();
+    }
+
+    /**
+     * A saved profile: its name, then the address of its cluster.
+     */
+    private static class ProfileCell extends ListCell<Login> {
+        private final Label name = new Label();
+        private final Label address = new Label();
+        private final VBox text = new VBox(2.0, name, address);
+        private final HBox content = new HBox(10.0, Icons.SERVER.create(18), text);
+
+        ProfileCell() {
+            getStyleClass().add("profile-cell");
+            // The cell takes the width of the list: a long address is shortened instead of scrolling.
+            setPrefWidth(0.0);
+            text.setMinWidth(0.0);
+            content.setMinWidth(0.0);
+            name.setMinWidth(0.0);
+            address.setMinWidth(0.0);
+            name.setTextOverrun(OverrunStyle.ELLIPSIS);
+            address.setTextOverrun(OverrunStyle.ELLIPSIS);
+            name.getStyleClass().add("section-title");
+            address.getStyleClass().add("muted");
+            content.setAlignment(Pos.CENTER_LEFT);
+        }
+
+        @Override
+        protected void updateItem(Login login, boolean empty) {
+            super.updateItem(login, empty);
+            setText(null);
+            if (empty || login == null) {
+                setGraphic(null);
+                return;
+            }
+            name.setText(login.name());
+            address.setText(login.port() > 0 ? login.host() + ":" + login.port() : login.host());
+            address.setTooltip(new Tooltip(address.getText()));
+            setGraphic(content);
+        }
     }
 }

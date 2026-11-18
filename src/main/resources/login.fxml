@@ -10,85 +10,90 @@
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.ColumnConstraints?>
-<?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="400.0" prefWidth="640.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="alebuc.torchlight.controller.LoginController">
-    <padding>
-        <Insets bottom="12.0" left="12.0" right="12.0" top="12.0" />
-    </padding>
+<!-- Saved profiles on the left, the connection form on the right -->
+<BorderPane prefHeight="600.0" prefWidth="880.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="alebuc.torchlight.controller.LoginController">
     <left>
-        <VBox prefWidth="200.0" spacing="8.0">
-            <BorderPane.margin>
-                <Insets right="16.0" />
-            </BorderPane.margin>
-            <children>
-                <Label styleClass="title" text="Torchlight" />
-                <Label styleClass="section-title" text="Profiles">
-                    <VBox.margin>
-                        <Insets top="8.0" />
-                    </VBox.margin>
-                </Label>
-                <ListView fx:id="profileListView" VBox.vgrow="ALWAYS" />
-            </children>
+        <VBox prefWidth="260.0" spacing="8.0" styleClass="sidebar">
+            <padding>
+                <Insets bottom="16.0" left="12.0" right="12.0" top="20.0" />
+            </padding>
+            <Label styleClass="sidebar-title" text="Torchlight">
+                <VBox.margin>
+                    <Insets bottom="10.0" left="8.0" />
+                </VBox.margin>
+            </Label>
+            <Label styleClass="sidebar-section" text="Saved profiles">
+                <VBox.margin>
+                    <Insets left="8.0" />
+                </VBox.margin>
+            </Label>
+            <ListView fx:id="profileListView" styleClass="profile-list" VBox.vgrow="ALWAYS" />
+            <Button fx:id="newProfileButton" maxWidth="Infinity" mnemonicParsing="false" onAction="#onNewProfileButtonAction" styleClass="nav-item" text="New profile" />
         </VBox>
     </left>
     <center>
-        <GridPane fx:id="formPane" hgap="8.0" vgap="10.0">
+        <VBox spacing="22.0">
             <padding>
-                <Insets top="54.0" />
+                <Insets bottom="24.0" left="40.0" right="40.0" top="28.0" />
             </padding>
-            <columnConstraints>
-                <ColumnConstraints hgrow="NEVER" />
-                <ColumnConstraints hgrow="ALWAYS" />
-            </columnConstraints>
-            <children>
-                <Label minWidth="-Infinity" text="Profile name:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
-                <TextField fx:id="profileName" promptText="Required to save" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+            <VBox spacing="4.0">
+                <Label styleClass="page-title" text="Connect to a cluster" />
+                <Label styleClass="muted" text="A profile keeps the host, port, authentication type and username." wrapText="true" />
+            </VBox>
 
-                <Label minWidth="-Infinity" text="Host:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
-                <TextField fx:id="hostname" promptText="localhost" GridPane.columnIndex="1" GridPane.rowIndex="1" />
-
-                <Label minWidth="-Infinity" text="Port:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
-                <TextField fx:id="port" maxWidth="100.0" promptText="9092" GridPane.columnIndex="1" GridPane.rowIndex="2" />
-
-                <Label minWidth="-Infinity" text="Login type:" GridPane.columnIndex="0" GridPane.rowIndex="3" />
-                <ChoiceBox fx:id="loginType" prefWidth="200.0" GridPane.columnIndex="1" GridPane.rowIndex="3" />
-
-                <Label fx:id="usernameLabel" minWidth="-Infinity" text="Username:" GridPane.columnIndex="0" GridPane.rowIndex="4" />
-                <TextField fx:id="username" GridPane.columnIndex="1" GridPane.rowIndex="4" />
-
-                <Label fx:id="secretLabel" minWidth="-Infinity" text="Secret:" GridPane.columnIndex="0" GridPane.rowIndex="5" />
-                <PasswordField fx:id="secret" promptText="Not saved, required on each connection" GridPane.columnIndex="1" GridPane.rowIndex="5" />
-
-                <CheckBox fx:id="tls" mnemonicParsing="false" text="Connect over TLS (SASL_SSL)" GridPane.columnIndex="1" GridPane.rowIndex="6" />
-
-                <Label fx:id="truststoreLabel" minWidth="-Infinity" text="Truststore:" GridPane.columnIndex="0" GridPane.rowIndex="7" />
-                <HBox fx:id="truststoreBox" spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="7">
-                    <children>
+            <VBox fx:id="formPane" spacing="14.0">
+                <VBox spacing="4.0">
+                    <Label labelFor="$profileName" styleClass="field-label" text="Profile name" />
+                    <TextField fx:id="profileName" promptText="Required to save, e.g. staging" />
+                </VBox>
+                <HBox spacing="12.0">
+                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                        <Label labelFor="$hostname" styleClass="field-label" text="Host" />
+                        <TextField fx:id="hostname" promptText="localhost" />
+                    </VBox>
+                    <VBox prefWidth="120.0" spacing="4.0">
+                        <Label labelFor="$port" styleClass="field-label" text="Port" />
+                        <TextField fx:id="port" promptText="9092" />
+                    </VBox>
+                </HBox>
+                <VBox spacing="4.0">
+                    <Label labelFor="$loginType" styleClass="field-label" text="Authentication" />
+                    <ChoiceBox fx:id="loginType" maxWidth="Infinity" />
+                </VBox>
+                <HBox fx:id="credentialsRow" spacing="12.0">
+                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                        <Label labelFor="$username" styleClass="field-label" text="Username" />
+                        <TextField fx:id="username" />
+                    </VBox>
+                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                        <Label labelFor="$secret" styleClass="field-label" text="Password" />
+                        <PasswordField fx:id="secret" promptText="Never saved: asked at each connection" />
+                    </VBox>
+                </HBox>
+                <CheckBox fx:id="tls" mnemonicParsing="false" text="Connect over TLS (SASL_SSL)" />
+                <VBox fx:id="truststoreField" spacing="4.0">
+                    <Label labelFor="$truststorePath" styleClass="field-label" text="Truststore" />
+                    <HBox spacing="6.0">
                         <TextField fx:id="truststorePath" promptText="Optional: PEM, PKCS12 or JKS file" HBox.hgrow="ALWAYS" />
                         <Button minWidth="-Infinity" mnemonicParsing="false" onAction="#onBrowseTruststoreAction" text="Browse…" />
-                    </children>
-                </HBox>
-            </children>
-        </GridPane>
-    </center>
-    <bottom>
-        <HBox alignment="CENTER_LEFT" spacing="8.0">
-            <BorderPane.margin>
-                <Insets top="12.0" />
-            </BorderPane.margin>
-            <children>
-                <ProgressIndicator fx:id="connectionProgress" managed="false" maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="18.0" prefWidth="18.0" visible="false" />
-                <Label fx:id="connectionStatus" managed="false" visible="false" />
+                    </HBox>
+                </VBox>
+            </VBox>
+
+            <Region VBox.vgrow="ALWAYS" />
+
+            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                <Button fx:id="deleteProfileButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#onDeleteProfileButtonAction" styleClass="danger-link" text="Delete profile" />
                 <Region HBox.hgrow="ALWAYS" />
-                <Button fx:id="deleteProfileButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#onDeleteProfileButtonAction" text="Delete" />
+                <ProgressIndicator fx:id="connectionProgress" managed="false" maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="18.0" prefWidth="18.0" visible="false" />
+                <Label fx:id="connectionStatus" managed="false" styleClass="muted" visible="false" />
                 <Button fx:id="saveAndConnectButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#onSaveAndConnectButtonAction" text="Save &amp; connect" />
                 <Button fx:id="connectButton" defaultButton="true" minWidth="-Infinity" mnemonicParsing="false" onAction="#onConnectButtonAction" text="Connect" />
-            </children>
-        </HBox>
-    </bottom>
+            </HBox>
+        </VBox>
+    </center>
 </BorderPane>
