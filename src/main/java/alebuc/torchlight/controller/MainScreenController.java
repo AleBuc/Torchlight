@@ -152,7 +152,7 @@ public class MainScreenController implements Initializable {
         topicsTable.setRowFactory(_ -> {
             TableRow<Topic> row = new TableRow<>();
             row.setOnMouseClicked(mouseEvent -> {
-                if (mouseEvent.getClickCount() == 2 && !row.isEmpty() && row.getItem().getEventCount() > 0) {
+                if (mouseEvent.getClickCount() == 2 && !row.isEmpty()) {
                     consumeTopic(row.getItem());
                 }
             });
@@ -182,13 +182,8 @@ public class MainScreenController implements Initializable {
         @Override
         protected void updateItem(Topic topic, boolean empty) {
             super.updateItem(topic, empty);
-            if (empty || topic == null) {
-                setGraphic(null);
-            } else {
-                // Nothing to read yet in an empty topic.
-                consumeButton.setDisable(topic.getEventCount() == 0L);
-                setGraphic(buttons);
-            }
+            // "Consume" stays enabled on an empty topic, to wait for its first messages.
+            setGraphic(empty || topic == null ? null : buttons);
         }
     }
 
