@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.EventListCell;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.consumer.ReadBatch;
@@ -153,6 +154,7 @@ public class ConsumerController {
         try {
             Scene scene = new Scene(consumerW.load());
             eventListView.setItems(limitedList);
+            eventListView.setCellFactory(_ -> new EventListCell());
             eventListView.setOnMouseClicked(mouseEvent -> {
                 if (mouseEvent.getClickCount() == 2) {
                     Event event = eventListView.getSelectionModel().getSelectedItem();
@@ -220,8 +222,8 @@ public class ConsumerController {
         listSizeChoice.setValue(DEFAULT_LIST_SIZE);
         listSizeChoice.valueProperty().addListener((_, _, size) -> applyListSize(size));
         followCheckBox.selectedProperty().addListener((_, _, follow) -> {
-            if (follow && !limitedList.isEmpty()) {
-                eventListView.scrollTo(limitedList.size() - 1);
+            if (follow) {
+                scrollToNewest();
             }
         });
         statusTimeline.setCycleCount(Animation.INDEFINITE);
@@ -388,9 +390,20 @@ public class ConsumerController {
             limitedList.addAll(events);
         }
         if (followCheckBox.isSelected()) {
-            eventListView.scrollTo(limitedList.size() - 1);
+            scrollToNewest();
         } else if (removed > 0 && firstVisible >= 0) {
             eventListView.scrollTo(Math.max(0, firstVisible - removed));
+        }
+    }
+
+    /**
+     * Shows the newest message at the bottom of the list. The list is laid out first, so that the height of the new
+     * rows is known.
+     */
+    private void scrollToNewest() {
+        if (!limitedList.isEmpty()) {
+            eventListView.layout();
+            eventListView.scrollTo(limitedList.size() - 1);
         }
     }
 
