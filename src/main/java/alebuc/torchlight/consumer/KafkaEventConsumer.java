@@ -23,11 +23,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -38,7 +38,14 @@ public class KafkaEventConsumer implements AutoCloseable {
     private final KafkaConsumer<String, String> menuConsumer;
     private final KafkaProperties kafkaProperties;
     Map<String, Topic> topicByName;
-    private final Set<UUID> stageIdForConsumerStopping = new HashSet<>();
+    /**
+     * Readings to stop, filled from the JavaFX thread and read by the reading threads.
+     */
+    private final Set<UUID> stageIdForConsumerStopping = ConcurrentHashMap.newKeySet();
+    /**
+     * Consumers of the running readings, so that a stop request can interrupt a pending {@code poll()}.
+     */
+    private final Map<UUID, KafkaConsumer<String, String>> runningConsumers = new ConcurrentHashMap<>();
 
     /**
      * Initializes the consumer and assign topic and partitions.
@@ -81,6 +88,7 @@ public class KafkaEventConsumer implements AutoCloseable {
             return;
         }
         try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(kafkaProperties.getProperties())) {
+            runningConsumers.put(stageId, consumer);
             consumer.assign(partitions);
             log.info("Start consumption of topic {}.", topicName);
             while (!stageIdForConsumerStopping.contains(stageId)) {
@@ -102,14 +110,14 @@ public class KafkaEventConsumer implements AutoCloseable {
                     eventList.addAll(batch);
                 });
             }
-            consumer.wakeup();
-            consumer.unsubscribe();
         } catch (WakeupException _) {
-            log.info("Consumer waking up.");
+            log.info("Consumption of topic {} stopped.", topicName);
         } catch (Exception e) {
             log.error("Exception occurred: ", e);
+        } finally {
+            runningConsumers.remove(stageId);
+            stageIdForConsumerStopping.remove(stageId);
         }
-        stageIdForConsumerStopping.remove(stageId);
     }
 
     private static boolean matches(Event<?, ?> event, EventFilter eventFilter) {
@@ -177,6 +185,11 @@ public class KafkaEventConsumer implements AutoCloseable {
      */
     public void stopTopicConsumption(UUID stageId) {
         stageIdForConsumerStopping.add(stageId);
+        KafkaConsumer<String, String> consumer = runningConsumers.get(stageId);
+        if (consumer != null) {
+            // The only KafkaConsumer method that is safe to call from another thread.
+            consumer.wakeup();
+        }
     }
 
     /**
