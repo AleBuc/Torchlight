@@ -67,6 +67,9 @@ public class EventDetailController {
         closeButton.setGraphic(Icons.CLOSE.create(14));
         closeButton.setTooltip(new Tooltip("Close the detail (Esc)"));
         copyValueButton.setGraphic(Icons.COPY.create(14));
+        // Long values wrap instead of scrolling sideways.
+        valueTextField.setWrapText(true);
+        headersTextField.setWrapText(true);
         headersAsHexCheckBox.selectedProperty().addListener((_, _, hex) -> {
             if (event != null) {
                 headersTextField.setText(headersAsString(event.getHeaders(), hex));

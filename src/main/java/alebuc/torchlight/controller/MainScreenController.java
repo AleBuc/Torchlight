@@ -14,6 +14,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -41,6 +42,7 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
@@ -163,7 +165,36 @@ public class MainScreenController implements Initializable {
     private void updateCounts() {
         List<Topic> counted = allTopics.stream().filter(this::isShownTopic).toList();
         int partitions = counted.stream().mapToInt(Topic::getPartitionsCount).sum();
-        summaryLabel.setText("%s · %s".formatted(plural(counted.size(), "topic"), plural(partitions, "partition")));
+        String summary = "%s · %s".formatted(plural(counted.size(), "topic"), plural(partitions, "partition"));
+        if (StringUtils.isNotBlank(topicSearchField.getText())) {
+            summary += " · %s shown".formatted(NumberFormat.getIntegerInstance().format(visibleTopics.size()));
+        }
+        summaryLabel.setText(summary);
+    }
+
+    /**
+     * Says why the table is empty: no topic yet, or no topic matching the search, which can then be cleared.
+     */
+    private void initPlaceholder() {
+        Label message = new Label();
+        message.getStyleClass().add("muted");
+        Button clearSearch = new Button("Clear the search");
+        clearSearch.setOnAction(_ -> {
+            topicSearchField.clear();
+            topicSearchField.requestFocus();
+        });
+        clearSearch.visibleProperty().bind(topicSearchField.textProperty().isNotEmpty());
+        clearSearch.managedProperty().bind(clearSearch.visibleProperty());
+        message.textProperty().bind(Bindings.createStringBinding(() -> {
+            String search = topicSearchField.getText();
+            if (StringUtils.isNotEmpty(search)) {
+                return "No topic matches \u201c%s\u201d.".formatted(search);
+            }
+            return allTopics.isEmpty() ? "This cluster has no topic yet." : "Only internal topics: turn on \u201cShow internal topics\u201d.";
+        }, topicSearchField.textProperty(), allTopics));
+        VBox placeholder = new VBox(12.0, message, clearSearch);
+        placeholder.setAlignment(Pos.CENTER);
+        topicsTable.setPlaceholder(placeholder);
     }
 
     private static String plural(long count, String noun) {
@@ -212,6 +243,7 @@ public class MainScreenController implements Initializable {
                 () -> topic -> isShownTopic(topic) && Strings.CI.contains(topic.getName(), topicSearchField.getText()),
                 topicSearchField.textProperty(), showHiddenTopicsCheckbox.selectedProperty()));
         showHiddenTopicsCheckbox.selectedProperty().addListener((_, _, _) -> updateCounts());
+        visibleTopics.addListener((ListChangeListener<Topic>) _ -> updateCounts());
         mainTabs.sceneProperty().addListener((_, _, scene) -> {
             if (scene != null) {
                 addShortcuts(scene);
@@ -279,7 +311,7 @@ public class MainScreenController implements Initializable {
         sortedTopics.comparatorProperty().bind(topicsTable.comparatorProperty());
         topicsTable.setItems(sortedTopics);
         topicsTable.getSortOrder().add(nameColumn);
-        topicsTable.setPlaceholder(new Label("No topic"));
+        initPlaceholder();
         topicsTable.setOnKeyPressed(keyEvent -> {
             Topic selected = topicsTable.getSelectionModel().getSelectedItem();
             if (keyEvent.getCode() == KeyCode.ENTER && selected != null) {

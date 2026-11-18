@@ -21,7 +21,7 @@ import java.util.function.Function;
  * - SPECIFIC_DATE: Provides the ability to specify a custom date. Displays a date picker.
  * - EARLIEST: Represents the earliest possible instant. Does not show a date picker.
  * <p>
- * The `DEFAULT` value is set to NOW.
+ * The `DEFAULT` value is set to EARLIEST: a reading shows the topic from its beginning.
  * <p>
  * Attributes:
  * - name: A user-friendly name for the start choice.
@@ -37,7 +37,7 @@ public enum StartChoice {
     SPECIFIC_DATE("Specific Date", true),
     EARLIEST("Earliest", false),
     ;
-    public static final StartChoice DEFAULT = NOW;
+    public static final StartChoice DEFAULT = EARLIEST;
 
     private final String name;
     private final boolean showDatePicker;

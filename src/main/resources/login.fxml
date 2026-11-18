@@ -9,6 +9,7 @@
 <?import javafx.scene.control.PasswordField?>
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -93,6 +94,11 @@
                 <Label fx:id="connectionStatus" managed="false" styleClass="muted" visible="false" />
                 <Button fx:id="saveAndConnectButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#onSaveAndConnectButtonAction" text="Save &amp; connect" />
                 <Button fx:id="connectButton" defaultButton="true" minWidth="-Infinity" mnemonicParsing="false" onAction="#onConnectButtonAction" text="Connect" />
+                <Button fx:id="cancelConnectionButton" cancelButton="true" managed="false" minWidth="-Infinity" mnemonicParsing="false" onAction="#onCancelConnectionAction" text="Cancel" visible="false">
+                    <tooltip>
+                        <Tooltip text="Stop trying to connect (Esc)" />
+                    </tooltip>
+                </Button>
             </HBox>
         </VBox>
     </center>

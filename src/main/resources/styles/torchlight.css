@@ -542,3 +542,24 @@
     -fx-background-insets: 0, 1.5;
     -fx-background-radius: 4;
 }
+
+/* ---------- Reading states ---------- */
+
+.state-failed .state-dot {
+    -fx-fill: -torchlight-danger;
+}
+
+/* "12 new": floats over the list while following waits for the selected message */
+.button.new-messages {
+    -fx-base: -torchlight-primary-fill;
+    -fx-text-fill: white;
+    -fx-background-radius: 14;
+    -fx-padding: 4 12 4 10;
+    -fx-graphic-text-gap: 6;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.25), 8, 0, 0, 2);
+}
+
+.button.new-messages .icon {
+    -fx-background-color: white;
+}

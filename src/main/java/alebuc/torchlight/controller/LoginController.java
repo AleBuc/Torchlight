@@ -119,6 +119,13 @@ public class LoginController {
     private Button saveAndConnectButton;
     @FXML
     private Button connectButton;
+    @FXML
+    private Button cancelConnectionButton;
+
+    /**
+     * The connection attempt in progress, {@code null} if none.
+     */
+    private Task<AnnotationConfigApplicationContext> connection;
 
     @FXML
     public void initialize() {
@@ -156,8 +163,14 @@ public class LoginController {
                 profileListView.getSelectionModel().selectedItemProperty().isNull().or(connecting));
         profileListView.disableProperty().bind(connecting);
         formPane.disableProperty().bind(connecting);
-        saveAndConnectButton.disableProperty().bind(connecting);
+        // While connecting, Connect and Save & connect give way to Cancel.
+        for (Node node : List.of(saveAndConnectButton, connectButton)) {
+            node.visibleProperty().bind(connecting.not());
+            node.managedProperty().bind(connecting.not());
+        }
         connectButton.disableProperty().bind(connecting);
+        cancelConnectionButton.visibleProperty().bind(connecting);
+        cancelConnectionButton.managedProperty().bind(connecting);
         for (Node node : List.of(connectionProgress, connectionStatus)) {
             node.visibleProperty().bind(connecting);
             node.managedProperty().bind(connecting);
@@ -184,6 +197,16 @@ public class LoginController {
     private void fillDefaults() {
         hostname.setText(DEFAULT_HOST);
         port.setText(DEFAULT_PORT);
+    }
+
+    /**
+     * Stops the connection attempt in progress and gives the form back.
+     */
+    @FXML
+    void onCancelConnectionAction(ActionEvent event) {
+        if (connection != null) {
+            connection.cancel(true);
+        }
     }
 
     /**
@@ -282,21 +305,37 @@ public class LoginController {
                 .tls(tls.isSelected())
                 .truststorePath(usesTls(type) ? StringUtils.trimToNull(truststorePath.getText()) : null)
                 .build();
-        Task<AnnotationConfigApplicationContext> connection = new Task<>() {
+        connection = new Task<>() {
             @Override
             protected AnnotationConfigApplicationContext call() {
-                return startContext(kafkaProperties);
+                AnnotationConfigApplicationContext context = startContext(kafkaProperties);
+                if (isCancelled()) {
+                    // Cancelled while the cluster was answering: nobody will use this context.
+                    context.close();
+                    return null;
+                }
+                return context;
             }
         };
+        Task<AnnotationConfigApplicationContext> attempt = connection;
         String profile = StringUtils.trimToNull(profileName.getText());
-        connection.setOnSucceeded(event -> {
+        attempt.setOnSucceeded(event -> {
+            connection = null;
             rememberProfile(profile);
-            openMainWindow(connection.getValue(), brokerUrl);
+            openMainWindow(attempt.getValue(), brokerUrl);
         });
-        connection.setOnFailed(event -> onConnectionFailed(brokerUrl, connection.getException()));
+        attempt.setOnFailed(event -> {
+            connection = null;
+            onConnectionFailed(brokerUrl, attempt.getException());
+        });
+        attempt.setOnCancelled(event -> {
+            connection = null;
+            connecting.set(false);
+            log.info("Connection to '{}' cancelled", brokerUrl);
+        });
         connectionStatus.setText("Connecting" + describeTarget(brokerUrl) + "…");
         connecting.set(true);
-        Thread.ofPlatform().name("torchlight-connection").daemon().start(connection);
+        Thread.ofPlatform().name("torchlight-connection").daemon().start(attempt);
     }
 
     /**
