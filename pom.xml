@@ -185,6 +185,7 @@
             <properties>
                 <jpackage.type>app-image</jpackage.type>
                 <jpackage.directory>${project.build.directory}/jpackage</jpackage.directory>
+                <jpackage.icon>${project.basedir}/src/main/resources/icons/torchlight-512.png</jpackage.icon>
                 <!-- JDK modules used by the application and its dependencies, as listed by the print-module-deps option of jdeps -->
                 <jlink.modules>java.base,java.compiler,java.desktop,java.instrument,java.management,java.naming,java.prefs,java.scripting,java.security.jgss,java.security.sasl,java.sql,jdk.jfr,jdk.unsupported,jdk.localedata,jdk.charsets,jdk.crypto.cryptoki,jdk.zipfs</jlink.modules>
             </properties>
@@ -249,6 +250,8 @@
                                         <argument>Torchlight</argument>
                                         <argument>--app-version</argument>
                                         <argument>${project.version}</argument>
+                                        <argument>--icon</argument>
+                                        <argument>${jpackage.icon}</argument>
                                         <argument>--description</argument>
                                         <argument>A desktop tool to visualize Kafka topics content.</argument>
                                         <argument>--module-path</argument>
@@ -268,6 +271,18 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <!-- jpackage takes an .ico icon on Windows -->
+        <profile>
+            <id>windows-icon</id>
+            <activation>
+                <os>
+                    <family>windows</family>
+                </os>
+            </activation>
+            <properties>
+                <jpackage.icon>${project.basedir}/src/main/resources/icons/torchlight.ico</jpackage.icon>
+            </properties>
         </profile>
     </profiles>
 </project>
