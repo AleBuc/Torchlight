@@ -563,3 +563,20 @@
 .button.new-messages .icon {
     -fx-background-color: white;
 }
+
+/* ---------- Form errors ---------- */
+
+.field-error {
+    -fx-text-fill: -torchlight-danger;
+    -fx-font-size: 12px;
+}
+
+.text-input:invalid {
+    -fx-background-color: -torchlight-danger, -fx-control-inner-background;
+    -fx-background-insets: 0, 1;
+}
+
+.text-input:invalid:focused {
+    -fx-background-color: -torchlight-danger, -fx-control-inner-background;
+    -fx-background-insets: -0.5, 1.5;
+}

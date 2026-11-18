@@ -10,6 +10,7 @@ import javafx.css.PseudoClass;
 import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -46,7 +47,6 @@ import javafx.scene.layout.VBox;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
@@ -143,9 +143,9 @@ public class MainScreenController implements Initializable {
 
     private void onLoadingFailed(Throwable failure) {
         log.warn("Could not load the topic list", failure);
-        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
+        Alert alert = new Alert(Alert.AlertType.ERROR, ErrorMessages.topicList(failure).summary(), ButtonType.OK);
         alert.setTitle("Torchlight");
-        alert.setHeaderText("Could not load the topic list");
+        alert.setHeaderText("The topic list could not be refreshed");
         Theme.apply(alert);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         if (refreshButton.getScene() != null && refreshButton.getScene().getWindow() != null) {

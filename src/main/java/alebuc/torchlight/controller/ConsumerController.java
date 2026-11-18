@@ -12,6 +12,7 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.animation.Animation;
 import javafx.application.Platform;
 import javafx.animation.KeyFrame;
@@ -54,7 +55,6 @@ import javafx.util.Duration;
 import lombok.Setter;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.text.NumberFormat;
@@ -455,19 +455,19 @@ public class ConsumerController {
             readingStatus.setText("Failed");
             state = "state-failed";
         } else if (reading == null) {
-            readingStatus.setText("Not reading");
+            readingStatus.setText("Not started");
             state = "state-idle";
         } else if (paused.get()) {
             readingStatus.setText("Paused");
             state = "state-paused";
         } else {
-            readingStatus.setText("Reading · %d msg/s".formatted(Math.max(0L, count - lastStatusCount)));
+            readingStatus.setText("Consuming · %d msg/s".formatted(Math.max(0L, count - lastStatusCount)));
             state = "state-reading";
         }
         readingStatus.getStyleClass().removeAll("state-idle", "state-paused", "state-reading", "state-failed");
         readingStatus.getStyleClass().add(state);
         boolean willReadAgain = reading != null && paused.get() && filtersChanged();
-        readingHint.setText(willReadAgain ? "The topic will be read again with the new filters." : null);
+        readingHint.setText(willReadAgain ? "Resume to read the topic again with the new filters." : null);
         lastStatusCount = count;
         updatePlaceholder();
     }
@@ -481,11 +481,11 @@ public class ConsumerController {
         Runnable action = null;
         String actionText = null;
         if (readingFailure != null) {
-            text = "Could not read the topic.\n" + ExceptionUtils.getRootCauseMessage(readingFailure);
+            text = ErrorMessages.reading(readingFailure).summary();
             action = this::consumeButtonAction;
             actionText = "Retry";
         } else if (reading == null) {
-            text = "Not reading yet.\nPress Consume (Ctrl+P) to read the topic from its beginning, then continuously.";
+            text = "Press Consume (Ctrl+P) to read this topic from its beginning, then keep following new messages.";
         } else if (totalEventsCountValue.get() == 0) {
             text = paused.get() ? "Paused before the first message." : "Waiting for messages…";
         } else if (retainedEventsCountValue.get() == 0) {

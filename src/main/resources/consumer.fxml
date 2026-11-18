@@ -27,14 +27,14 @@
                 <VBox minWidth="0.0" spacing="4.0" HBox.hgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT" spacing="10.0">
                         <Label fx:id="topicName" minWidth="0.0" styleClass="page-title" text="TopicName" textOverrun="CENTER_ELLIPSIS" />
-                        <Label fx:id="readingStatus" minWidth="-Infinity" styleClass="state-tag" text="Not reading" />
+                        <Label fx:id="readingStatus" minWidth="-Infinity" styleClass="state-tag" text="Not started" />
                         <Label fx:id="readingHint" minWidth="0.0" styleClass="muted" textOverrun="ELLIPSIS" />
                     </HBox>
                     <Label fx:id="countersLabel" minWidth="0.0" styleClass="muted" text="0 shown · 0 matched · 0 read" />
                 </VBox>
                 <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" styleClass="primary" text="Consume">
                     <tooltip>
-                        <Tooltip text="Start, pause or resume reading (Ctrl+P)" />
+                        <Tooltip text="Start, pause or resume consuming this topic (Ctrl+P)" />
                     </tooltip>
                 </Button>
             </HBox>

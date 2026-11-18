@@ -9,7 +9,12 @@ import alebuc.torchlight.model.login.Login;
 import alebuc.torchlight.model.login.LoginType;
 import alebuc.torchlight.store.CorruptedProfileFileException;
 import alebuc.torchlight.store.LoginProfileStore;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.application.Platform;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.ButtonBar;
+import javafx.css.PseudoClass;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
@@ -59,6 +64,8 @@ import java.util.prefs.Preferences;
  */
 @Slf4j
 public class LoginController {
+
+    private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
 
     private static final int MIN_PORT = 1;
     private static final int MAX_PORT = 65535;
@@ -121,6 +128,25 @@ public class LoginController {
     private Button connectButton;
     @FXML
     private Button cancelConnectionButton;
+    @FXML
+    private Label profileNameError;
+    @FXML
+    private Label addressError;
+    @FXML
+    private Label credentialsError;
+    @FXML
+    private Label tlsError;
+    @FXML
+    private HBox otherErrorBox;
+    @FXML
+    private Label otherError;
+    @FXML
+    private Hyperlink errorDetailsLink;
+
+    /**
+     * Technical details of the last connection failure, shown on demand.
+     */
+    private String errorDetails;
 
     /**
      * The connection attempt in progress, {@code null} if none.
@@ -176,8 +202,50 @@ public class LoginController {
             node.managedProperty().bind(connecting);
         }
 
+        // An error is about what was typed: it disappears as soon as the form changes.
+        for (TextField field : List.of(profileName, hostname, port, username, secret, truststorePath)) {
+            field.textProperty().addListener((_, _, _) -> clearErrors());
+        }
+        loginType.valueProperty().addListener((_, _, _) -> clearErrors());
+        tls.selectedProperty().addListener((_, _, _) -> clearErrors());
+
         loadProfiles();
         selectLastProfile();
+    }
+
+    /**
+     * Shows an error under the fields it is about, and marks these fields.
+     */
+    private void showError(Label errorLabel, String message, Node... fields) {
+        errorLabel.setText(message);
+        Node shown = errorLabel == otherError ? otherErrorBox : errorLabel;
+        shown.setVisible(true);
+        shown.setManaged(true);
+        for (Node field : fields) {
+            field.pseudoClassStateChanged(INVALID, true);
+        }
+    }
+
+    private void clearErrors() {
+        for (Node error : List.of(profileNameError, addressError, credentialsError, tlsError, otherErrorBox,
+                errorDetailsLink)) {
+            error.setVisible(false);
+            error.setManaged(false);
+        }
+        for (Node field : List.of(profileName, hostname, port, username, secret, truststorePath)) {
+            field.pseudoClassStateChanged(INVALID, false);
+        }
+    }
+
+    @FXML
+    void onErrorDetailsAction(ActionEvent event) {
+        Alert alert = createAlert(Alert.AlertType.INFORMATION, "Technical details", null, ButtonType.CLOSE);
+        TextArea text = new TextArea(errorDetails);
+        text.setEditable(false);
+        text.setWrapText(true);
+        text.setPrefRowCount(8);
+        alert.getDialogPane().setContent(text);
+        alert.showAndWait();
     }
 
     /**
@@ -253,10 +321,13 @@ public class LoginController {
         if (selected == null) {
             return;
         }
-        Alert confirmation = createAlert(Alert.AlertType.CONFIRMATION, null,
-                "Delete the profile \"" + selected.name() + "\"?", ButtonType.OK, ButtonType.CANCEL);
+        ButtonType delete = new ButtonType("Delete profile", ButtonBar.ButtonData.OK_DONE);
+        ButtonType keep = new ButtonType("Keep it", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirmation = createAlert(Alert.AlertType.CONFIRMATION, "Delete the profile \u201c%s\u201d?"
+                .formatted(selected.name()), "Its host, port, authentication type and username are forgotten. "
+                + "The cluster itself is not affected.", delete, keep);
         confirmation.setTitle("Delete profile");
-        if (confirmation.showAndWait().filter(ButtonType.OK::equals).isEmpty()) {
+        if (confirmation.showAndWait().filter(delete::equals).isEmpty()) {
             return;
         }
         try {
@@ -399,11 +470,23 @@ public class LoginController {
         }
     }
 
+    /**
+     * Shows why the connection failed, beside the fields to check.
+     */
     private void onConnectionFailed(String brokerUrl, Throwable failure) {
         log.warn("Connection to '{}' failed", brokerUrl, failure);
         connecting.set(false);
-        showAlert(Alert.AlertType.ERROR, "Could not connect" + describeTarget(brokerUrl),
-                ExceptionUtils.getRootCauseMessage(failure));
+        ErrorMessages.Message message = ErrorMessages.connection(failure, brokerUrl);
+        clearErrors();
+        switch (message.cause()) {
+            case ADDRESS -> showError(addressError, message.summary(), hostname, port);
+            case CREDENTIALS -> showError(credentialsError, message.summary(), username, secret);
+            case TLS -> showError(tlsError, message.summary(), truststorePath);
+            case OTHER -> showError(otherError, message.summary());
+        }
+        errorDetails = message.details();
+        errorDetailsLink.setVisible(true);
+        errorDetailsLink.setManaged(true);
     }
 
     private static String describeTarget(String brokerUrl) {
@@ -424,22 +507,29 @@ public class LoginController {
      * @return the profile to save, or empty if the form is invalid (the user has then been warned)
      */
     private Optional<Login> validateForm() {
-        List<String> errors = new ArrayList<>();
+        clearErrors();
         String name = StringUtils.trimToEmpty(profileName.getText());
         String host = StringUtils.trimToEmpty(hostname.getText());
         String portText = StringUtils.trimToEmpty(port.getText());
+        boolean valid = true;
         if (name.isEmpty()) {
-            errors.add("Profile name is required.");
-        }
-        if (host.isEmpty()) {
-            errors.add("Host is required.");
+            showError(profileNameError, "Give the profile a name to save it, such as \u201cstaging\u201d.",
+                    profileName);
+            valid = false;
         }
         int portNumber = parsePort(portText);
-        if (portNumber < 0) {
-            errors.add("Port must be a whole number between %d and %d.".formatted(MIN_PORT, MAX_PORT));
+        List<String> addressProblems = new ArrayList<>();
+        if (host.isEmpty()) {
+            addressProblems.add("Enter the host of a broker.");
         }
-        if (CollectionUtils.isNotEmpty(errors)) {
-            showAlert(Alert.AlertType.WARNING, "The profile cannot be saved", String.join("\n", errors));
+        if (portNumber < 0) {
+            addressProblems.add("The port is a number between %d and %d.".formatted(MIN_PORT, MAX_PORT));
+        }
+        if (!addressProblems.isEmpty()) {
+            showError(addressError, String.join(" ", addressProblems), hostname, port);
+            valid = false;
+        }
+        if (!valid) {
             return Optional.empty();
         }
         LoginType type = Optional.ofNullable(loginType.getValue()).orElse(LoginType.DEFAULT);
