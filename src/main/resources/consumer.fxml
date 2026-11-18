@@ -59,7 +59,7 @@
             <padding>
                 <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
             </padding>
-            <Label text="Start to consume from:" />
+            <Label text="Show from:" />
             <ChoiceBox fx:id="startChoice" maxWidth="1.7976931348623157E308" prefWidth="189.0" />
             <DatePicker fx:id="startDateChoice" maxWidth="1.7976931348623157E308" />
             <TimeSpinner fx:id="startTimeChoice" maxWidth="1.7976931348623157E308" />
@@ -68,7 +68,7 @@
             <padding>
                 <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
             </padding>
-            <Label text="To:" />
+            <Label text="Until:" />
             <ChoiceBox fx:id="endChoice" maxWidth="1.7976931348623157E308" prefWidth="189.0" />
             <DatePicker fx:id="endDateChoice" maxWidth="1.7976931348623157E308" />
             <TimeSpinner fx:id="endTimeChoice" maxWidth="1.7976931348623157E308" />
