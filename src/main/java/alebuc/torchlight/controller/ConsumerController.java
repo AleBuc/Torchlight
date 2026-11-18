@@ -15,6 +15,7 @@ import javafx.application.Platform;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.NumberExpression;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
@@ -34,6 +35,7 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -43,6 +45,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
+import java.text.NumberFormat;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
@@ -207,9 +210,22 @@ public class ConsumerController {
         statusTimeline.play();
         updateStatus();
 
-        filteredEventsCount.textProperty().bind(Bindings.size(limitedList).asString("%d displayed"));
-        retainedEventsCount.textProperty().bind(retainedEventsCountValue.asString("%d retained by the filters"));
-        totalEventsCount.textProperty().bind(totalEventsCountValue.asString("%d read"));
+        bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
+                "Messages in the list: the last %d retained ones at most.".formatted(MAX_ITEMS));
+        bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
+                "Messages read that match the filters.");
+        bindCounter(totalEventsCount, "Read", totalEventsCountValue,
+                "Messages read from the topic since the reading started.");
+    }
+
+    /**
+     * Shows a counter as "Label: 12,345", with the thousands separator of the user's locale.
+     */
+    private static void bindCounter(Label label, String name, NumberExpression count, String description) {
+        NumberFormat format = NumberFormat.getIntegerInstance();
+        label.textProperty().bind(Bindings.createStringBinding(
+                () -> name + ": " + format.format(count.longValue()), count));
+        label.setTooltip(new Tooltip(description));
     }
 
     /**
