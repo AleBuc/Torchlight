@@ -9,7 +9,12 @@ import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
 import alebuc.torchlight.utils.ConsumerUtils;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
 import javafx.collections.FXCollections;
@@ -30,6 +35,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -37,6 +43,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import java.io.IOException;
 import java.net.URL;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -88,8 +95,21 @@ public class ConsumerController {
     @FXML
     private Button consumeButton;
 
+    @FXML
+    private Label readingStatus;
+
     private final Service<Void> consumerService = createConsumerService();
     private TopicReading reading;
+    private final BooleanProperty paused = new SimpleBooleanProperty(false);
+    /**
+     * Filters of the current reading, to know on resume whether the user changed them during the pause.
+     */
+    private List<Object> readingSettings;
+    /**
+     * Refreshes {@link #readingStatus}, with the reading rate.
+     */
+    private final Timeline statusTimeline = new Timeline(new KeyFrame(Duration.seconds(1), _ -> updateStatus()));
+    private long lastStatusCount;
 
     /**
      * Constructor for the ConsumerController class, responsible for initializing a consumer
@@ -132,6 +152,7 @@ public class ConsumerController {
 
         // The consumer stays open, paused or not, until the window is closed.
         stage.setOnHiding(_ -> {
+            statusTimeline.stop();
             if (reading != null) {
                 reading.stop();
             }
@@ -177,6 +198,9 @@ public class ConsumerController {
         this.endTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
 
         bindFilters();
+        statusTimeline.setCycleCount(Animation.INDEFINITE);
+        statusTimeline.play();
+        updateStatus();
 
         filteredEventsCount.textProperty().bind(Bindings.size(limitedList).asString("%d filtered events"));
         totalEventsCount.textProperty().bind(totalEventsCountValue.asString("%d events in topic"));
@@ -186,20 +210,28 @@ public class ConsumerController {
      * Handles the action triggered by the consume button in the UI.
      * <p>
      * The first click starts reading the topic from its beginning, then continuously. The next clicks pause and
-     * resume the reading: the consumer keeps its position, so nothing is read twice or missed.
+     * resume the reading: the consumer keeps its position, so nothing is read twice or missed. The filters can be
+     * changed during a pause: the topic is then read again from its beginning with the new filters on resume.
      */
     @FXML
     void consumeButtonAction() {
         if (reading == null) {
-            eventListView.getItems().clear();
             startConsumption();
-        } else if (reading.isPaused()) {
-            reading.resume();
-            consumeButton.setText("Pause");
+        } else if (paused.get()) {
+            if (filtersChanged()) {
+                // Restarting the service cancels the current task, which stops its reading.
+                startConsumption();
+            } else {
+                reading.resume();
+                paused.set(false);
+                consumeButton.setText("Pause");
+            }
         } else {
             reading.pause();
+            paused.set(true);
             consumeButton.setText("Resume");
         }
+        updateStatus();
     }
 
     /**
@@ -208,11 +240,39 @@ public class ConsumerController {
      */
     private void startConsumption() {
         reading = new TopicReading();
+        readingSettings = currentSettings();
+        paused.set(false);
+        eventListView.getItems().clear();
         filteredEventsCount.setVisible(true);
         totalEventsCount.setVisible(true);
         totalEventsCountValue.set(0L);
+        lastStatusCount = 0L;
         consumerService.restart();
         consumeButton.setText("Pause");
+    }
+
+    private List<Object> currentSettings() {
+        return Arrays.asList(keyTypeChoice.getValue(), valueTypeChoice.getValue(),
+                startChoice.getValue(), startDateChoice.getValue(), startTimeChoice.getValue(),
+                endChoice.getValue(), endDateChoice.getValue(), endTimeChoice.getValue());
+    }
+
+    private boolean filtersChanged() {
+        return readingSettings != null && !readingSettings.equals(currentSettings());
+    }
+
+    private void updateStatus() {
+        long count = totalEventsCountValue.get();
+        if (reading == null) {
+            readingStatus.setText("Not reading");
+        } else if (paused.get()) {
+            readingStatus.setText(filtersChanged()
+                    ? "Paused: the topic will be read again with the new filters"
+                    : "Paused");
+        } else {
+            readingStatus.setText("Reading: %d messages/s".formatted(Math.max(0L, count - lastStatusCount)));
+        }
+        lastStatusCount = count;
     }
 
     /**
@@ -234,6 +294,16 @@ public class ConsumerController {
                         consumer.processEvents(taskReading, topic, limitedList, eventFilter, totalEventsCountValue,
                                 keyType, valueType);
                         return null;
+                    }
+
+                    /**
+                     * Stops the reading instead of interrupting its thread, which would prevent the consumer
+                     * from closing properly.
+                     */
+                    @Override
+                    public boolean cancel(boolean mayInterruptIfRunning) {
+                        taskReading.stop();
+                        return super.cancel(false);
                     }
                 };
             }
@@ -262,6 +332,8 @@ public class ConsumerController {
      */
     private void onConsumptionFailed(Throwable failure) {
         reading = null;
+        paused.set(false);
+        updateStatus();
         consumeButton.setText("Consume");
         Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
         alert.setTitle("Torchlight");
@@ -272,13 +344,13 @@ public class ConsumerController {
     }
 
     /**
-     * Disables the filters while a reading runs, according to the actual state of the reading: they cannot get
-     * out of sync with it, whatever the clicks.
+     * Disables the filters while a reading runs and is not paused, according to the actual state of the reading:
+     * they cannot get out of sync with it, whatever the clicks.
      */
     private void bindFilters() {
         for (Node filter : List.of(keyTypeChoice, valueTypeChoice, startChoice, startDateChoice, startTimeChoice,
                 endChoice, endDateChoice, endTimeChoice)) {
-            filter.disableProperty().bind(consumerService.runningProperty());
+            filter.disableProperty().bind(consumerService.runningProperty().and(paused.not()));
         }
     }
 
