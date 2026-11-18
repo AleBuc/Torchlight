@@ -14,13 +14,13 @@ A desktop tool to visualize Kafka topics content.
   at the messages, change the filters during the pause, and resume where you left off.
 - **Decoding**: keys and values are decoded as String, JSON (pretty-printed), Integer, Long, Float or Double, as
   written by the Kafka serializers.
-- **Filters**: show the messages from and until a given time: now, today, yesterday or a specific date, in your
-  time zone.
+- **Filters**: show the messages from and until a given time: earliest, now, today, yesterday or a specific date, in
+  your time zone. Switching the key or value type decodes the messages already read again.
 - **Message detail**: metadata, key, value and headers (as text or hexadecimal) of the selected message, docked
   beside the list, with buttons to copy the key and the value.
 - **Keyboard**: <kbd>Ctrl</kbd>+<kbd>F</kbd> to search a topic, <kbd>F5</kbd> to refresh the list,
   <kbd>Enter</kbd> to read the selected topic or to open the selected message, <kbd>Ctrl</kbd>+<kbd>P</kbd> to pause
-  or resume the reading.
+  or resume the reading, <kbd>Esc</kbd> to close the detail or to cancel a connection.
 - Light and dark themes, following the system.
 
 | Login | Topics |
