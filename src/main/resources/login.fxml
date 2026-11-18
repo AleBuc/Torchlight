@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
@@ -70,6 +71,16 @@
 
                 <Label fx:id="secretLabel" minWidth="-Infinity" text="Secret:" GridPane.columnIndex="0" GridPane.rowIndex="5" />
                 <PasswordField fx:id="secret" promptText="Not saved, required on each connection" GridPane.columnIndex="1" GridPane.rowIndex="5" />
+
+                <CheckBox fx:id="tls" mnemonicParsing="false" text="Connect over TLS (SASL_SSL)" GridPane.columnIndex="1" GridPane.rowIndex="6" />
+
+                <Label fx:id="truststoreLabel" minWidth="-Infinity" text="Truststore:" GridPane.columnIndex="0" GridPane.rowIndex="7" />
+                <HBox fx:id="truststoreBox" spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="7">
+                    <children>
+                        <TextField fx:id="truststorePath" promptText="Optional: PEM, PKCS12 or JKS file" HBox.hgrow="ALWAYS" />
+                        <Button minWidth="-Infinity" mnemonicParsing="false" onAction="#onBrowseTruststoreAction" text="Browse…" />
+                    </children>
+                </HBox>
             </children>
         </GridPane>
     </center>

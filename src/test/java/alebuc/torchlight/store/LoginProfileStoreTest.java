@@ -62,7 +62,7 @@ class LoginProfileStoreTest {
     @Test
     void save_thenFindAll_roundTripsAllFieldsSortedByName() throws IOException {
         Login local = new Login("local", "localhost", 9092, LoginType.NONE, null);
-        Login prod = new Login("Prod", "kafka.example.com", 9093, LoginType.CLIENT_CREDENTIALS, "alice");
+        Login prod = new Login("Prod", "kafka.example.com", 9093, LoginType.SASL_PLAIN, "alice");
         Login acme = new Login("acme", "acme.example.com", 19092, LoginType.NONE, null);
 
         LoginProfileStore store = store();
@@ -79,7 +79,7 @@ class LoginProfileStoreTest {
         store.save(new Login("dev", "old-host", 9092, LoginType.NONE, null));
         store.save(new Login("other", "other-host", 9092, LoginType.NONE, null));
 
-        Login updated = new Login("dev", "new-host", 29092, LoginType.CLIENT_CREDENTIALS, "bob");
+        Login updated = new Login("dev", "new-host", 29092, LoginType.SASL_PLAIN, "bob");
         store.save(updated);
 
         assertThat(store.findAll())
@@ -109,11 +109,11 @@ class LoginProfileStoreTest {
 
     @Test
     void save_neverWritesASecretField() throws IOException {
-        store().save(new Login("prod", "host", 9092, LoginType.CLIENT_CREDENTIALS, "alice"));
+        store().save(new Login("prod", "host", 9092, LoginType.SASL_PLAIN, "alice"));
 
         String json = Files.readString(file());
         assertThat(json)
-                .contains("\"name\"", "\"host\"", "\"port\"", "\"type\"", "\"username\"", "CLIENT_CREDENTIALS")
+                .contains("\"name\"", "\"host\"", "\"port\"", "\"type\"", "\"username\"", "SASL_PLAIN")
                 .doesNotContainIgnoringCase("secret")
                 .doesNotContainIgnoringCase("password");
     }
@@ -203,5 +203,31 @@ class LoginProfileStoreTest {
         try (var files = Files.list(file().getParent())) {
             assertThat(files).containsExactly(file());
         }
+    }
+
+    @Test
+    void findAll_clientCredentialsProfile_isReadAsSaslPlainWithoutTls() throws IOException {
+        Files.createDirectories(file().getParent());
+        Files.writeString(file(), """
+                [{"name":"prod","host":"h","port":1,"type":"CLIENT_CREDENTIALS","username":"alice"}]""");
+
+        assertThat(store().findAll()).containsExactly(new Login("prod", "h", 1, LoginType.SASL_PLAIN, "alice"));
+    }
+
+    @Test
+    void findAll_unknownLoginType_isReadAsNone() throws IOException {
+        Files.createDirectories(file().getParent());
+        Files.writeString(file(), """
+                [{"name":"dev","host":"h","port":1,"type":"KERBEROS","username":null}]""");
+
+        assertThat(store().findAll()).containsExactly(new Login("dev", "h", 1, LoginType.NONE, null));
+    }
+
+    @Test
+    void save_tlsSettings_areReadBack() throws IOException {
+        Login login = new Login("cloud", "h", 9093, LoginType.SASL_SCRAM_SHA_512, "bob", true, "/certs/ca.pem");
+        store().save(login);
+
+        assertThat(store().findAll()).containsExactly(login);
     }
 }
