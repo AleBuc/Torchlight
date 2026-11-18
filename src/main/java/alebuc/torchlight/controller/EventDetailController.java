@@ -21,10 +21,10 @@ public class EventDetailController {
     @FXML
     private CheckBox headersAsHexCheckBox;
 
-    public void setTextFields(Event<?,?> event) {
-        this.keyTextField.setText(ValueUtils.stringOf(event.getKey()));
+    public void setTextFields(Event event) {
+        this.keyTextField.setText(event.getKeyAsString());
         this.keyTextField.setEditable(false);
-        this.valueTextField.setText(ValueUtils.stringOf(event.getValue()));
+        this.valueTextField.setText(event.getValueAsString());
         this.valueTextField.setEditable(false);
         this.headersTextField.setText(headersAsString(event.getHeaders(), false));
         this.headersTextField.setEditable(false);

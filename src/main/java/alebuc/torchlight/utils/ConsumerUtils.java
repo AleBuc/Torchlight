@@ -16,7 +16,7 @@ import java.net.URL;
 @Slf4j
 public abstract class ConsumerUtils {
 
-    public static void createEventDetailController(Event<?, ?> event) {
+    public static void createEventDetailController(Event event) {
         URL resource = ConsumerUtils.class.getClassLoader().getResource("eventDetail.fxml");
         EventDetailController eventDetailController = new EventDetailController();
         FXMLLoader eventDetail = new FXMLLoader(resource);

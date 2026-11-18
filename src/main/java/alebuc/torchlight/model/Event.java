@@ -1,5 +1,6 @@
 package alebuc.torchlight.model;
 
+import alebuc.torchlight.utils.ValueUtils;
 import lombok.NonNull;
 import lombok.Value;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -7,31 +8,77 @@ import org.apache.kafka.common.header.Headers;
 
 import java.time.Instant;
 
+/**
+ * A record read from a topic, with its key and value decoded according to the chosen {@link DataType}s.
+ */
 @Value
-public class Event<K, V>{
+public class Event {
 
-    ConsumerRecord<K, V> consumerRecord;
+    static final String DESERIALIZATION_ERROR = "Deserialization error";
+
     String topic;
     int partition;
     long offset;
     Instant timestamp;
     DataType keyType;
     DataType valueType;
-    K key;
-    V value;
+    /**
+     * Decoded key, {@code null} if the key is {@code null} or could not be decoded.
+     */
+    Object key;
+    /**
+     * Decoded value, {@code null} if the value is {@code null} or could not be decoded.
+     */
+    Object value;
+    /**
+     * Why the key could not be decoded, {@code null} if it was.
+     */
+    String keyError;
+    /**
+     * Why the value could not be decoded, {@code null} if it was.
+     */
+    String valueError;
     Headers headers;
 
-    public Event(@NonNull ConsumerRecord<K, V> consumerRecord, DataType keyType, DataType valueType) {
-        this.consumerRecord = consumerRecord;
+    public Event(@NonNull ConsumerRecord<byte[], byte[]> consumerRecord, @NonNull DataType keyType, @NonNull DataType valueType) {
         this.topic = consumerRecord.topic();
         this.partition = consumerRecord.partition();
         this.offset = consumerRecord.offset();
-        this.timestamp= Instant.ofEpochMilli(consumerRecord.timestamp());
+        this.timestamp = Instant.ofEpochMilli(consumerRecord.timestamp());
         this.keyType = keyType;
         this.valueType = valueType;
-        this.key = consumerRecord.key();
-        this.value = consumerRecord.value();
+        Decoded decodedKey = decode(keyType, consumerRecord.key());
+        Decoded decodedValue = decode(valueType, consumerRecord.value());
+        this.key = decodedKey.value();
+        this.keyError = decodedKey.error();
+        this.value = decodedValue.value();
+        this.valueError = decodedValue.error();
         this.headers = consumerRecord.headers();
+    }
+
+    /**
+     * @return the key as displayed, or a deserialization error message
+     */
+    public String getKeyAsString() {
+        return keyError == null ? ValueUtils.stringOf(key) : DESERIALIZATION_ERROR + ": " + keyError;
+    }
+
+    /**
+     * @return the value as displayed, or a deserialization error message
+     */
+    public String getValueAsString() {
+        return valueError == null ? ValueUtils.stringOf(value) : DESERIALIZATION_ERROR + ": " + valueError;
+    }
+
+    private static Decoded decode(DataType type, byte[] bytes) {
+        try {
+            return new Decoded(type.decode(bytes), null);
+        } catch (RuntimeException e) {
+            return new Decoded(null, e.getMessage());
+        }
+    }
+
+    private record Decoded(Object value, String error) {
     }
 
     @Override
@@ -40,8 +87,8 @@ public class Event<K, V>{
                 "Partition: %d, Offset: %d, Key: %s, Value: %s",
                 this.getPartition(),
                 this.getOffset(),
-                keyType.getIsInstanceOf().apply(this.getKey()) ? this.getKey().toString() : "Deserialization error",
-                valueType.getIsInstanceOf().apply(this.getValue()) ? this.getValue().toString() : "Deserialization error"
+                keyError == null ? String.valueOf(key) : DESERIALIZATION_ERROR,
+                valueError == null ? String.valueOf(value) : DESERIALIZATION_ERROR
         );
     }
 }

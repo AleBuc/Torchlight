@@ -47,9 +47,9 @@ public class ConsumerController {
 
     @FXML
     @Setter
-    private ListView<Event<?, ?>> eventListView;
+    private ListView<Event> eventListView;
 
-    private final ObservableList<Event<?, ?>> limitedList = FXCollections.observableArrayList();
+    private final ObservableList<Event> limitedList = FXCollections.observableArrayList();
     private final LongProperty totalEventsCountValue = new SimpleLongProperty(0);
 
     @FXML
@@ -96,7 +96,7 @@ public class ConsumerController {
     public ConsumerController(String topicName, KafkaEventConsumer consumer) {
         this.consumer = consumer;
 
-        limitedList.addListener((ListChangeListener<Event<?, ?>>) change -> {
+        limitedList.addListener((ListChangeListener<Event>) change -> {
             if (limitedList.size() > MAX_ITEMS) {
                 limitedList.remove(0, limitedList.size() - MAX_ITEMS);
             }
@@ -111,7 +111,7 @@ public class ConsumerController {
             eventListView.setItems(limitedList);
             eventListView.setOnMouseClicked(mouseEvent -> {
                 if (mouseEvent.getClickCount() == 2) {
-                    Event<?, ?> event = eventListView.getSelectionModel().getSelectedItem();
+                    Event event = eventListView.getSelectionModel().getSelectedItem();
                     createEventDetailController(event);
                 }
             });
