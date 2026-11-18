@@ -2,6 +2,7 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
+import alebuc.torchlight.consumer.ReadBatch;
 import alebuc.torchlight.consumer.TopicReading;
 import alebuc.torchlight.model.DataType;
 import alebuc.torchlight.model.Event;
@@ -10,6 +11,7 @@ import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
 import alebuc.torchlight.utils.ConsumerUtils;
 import javafx.animation.Animation;
+import javafx.application.Platform;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
@@ -18,7 +20,6 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
@@ -63,7 +64,14 @@ public class ConsumerController {
     private ListView<Event> eventListView;
 
     private final ObservableList<Event> limitedList = FXCollections.observableArrayList();
+    /**
+     * Number of messages read from the topic by the current reading.
+     */
     private final LongProperty totalEventsCountValue = new SimpleLongProperty(0);
+    /**
+     * Number of messages retained by the filters; only the last {@value MAX_ITEMS} are displayed.
+     */
+    private final LongProperty retainedEventsCountValue = new SimpleLongProperty(0);
 
     @FXML
     private ChoiceBox<DataType> keyTypeChoice;
@@ -91,6 +99,9 @@ public class ConsumerController {
 
     @FXML
     private Label totalEventsCount;
+
+    @FXML
+    private Label retainedEventsCount;
 
     @FXML
     private Button consumeButton;
@@ -121,12 +132,6 @@ public class ConsumerController {
      */
     public ConsumerController(String topicName, KafkaEventConsumer consumer) {
         this.consumer = consumer;
-
-        limitedList.addListener((ListChangeListener<Event>) change -> {
-            if (limitedList.size() > MAX_ITEMS) {
-                limitedList.remove(0, limitedList.size() - MAX_ITEMS);
-            }
-        });
 
         URL resource = ConsumerUtils.class.getClassLoader().getResource("consumer.fxml");
         FXMLLoader consumerW = new FXMLLoader(resource);
@@ -202,8 +207,9 @@ public class ConsumerController {
         statusTimeline.play();
         updateStatus();
 
-        filteredEventsCount.textProperty().bind(Bindings.size(limitedList).asString("%d filtered events"));
-        totalEventsCount.textProperty().bind(totalEventsCountValue.asString("%d events in topic"));
+        filteredEventsCount.textProperty().bind(Bindings.size(limitedList).asString("%d displayed"));
+        retainedEventsCount.textProperty().bind(retainedEventsCountValue.asString("%d retained by the filters"));
+        totalEventsCount.textProperty().bind(totalEventsCountValue.asString("%d read"));
     }
 
     /**
@@ -244,8 +250,10 @@ public class ConsumerController {
         paused.set(false);
         eventListView.getItems().clear();
         filteredEventsCount.setVisible(true);
+        retainedEventsCount.setVisible(true);
         totalEventsCount.setVisible(true);
         totalEventsCountValue.set(0L);
+        retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
         consumerService.restart();
         consumeButton.setText("Pause");
@@ -291,8 +299,8 @@ public class ConsumerController {
                 return new Task<>() {
                     @Override
                     protected Void call() {
-                        consumer.processEvents(taskReading, topic, limitedList, eventFilter, totalEventsCountValue,
-                                keyType, valueType);
+                        consumer.processEvents(taskReading, topic, eventFilter, keyType, valueType,
+                                batch -> Platform.runLater(() -> showBatch(taskReading, batch)));
                         return null;
                     }
 
@@ -310,6 +318,34 @@ public class ConsumerController {
         };
         service.setOnFailed(_ -> onConsumptionFailed(service.getException()));
         return service;
+    }
+
+    /**
+     * Adds a batch to the list and the counters, unless it comes from a reading that was replaced meanwhile.
+     */
+    private void showBatch(TopicReading batchReading, ReadBatch batch) {
+        if (batchReading != reading) {
+            return;
+        }
+        totalEventsCountValue.set(totalEventsCountValue.get() + batch.readCount());
+        retainedEventsCountValue.set(retainedEventsCountValue.get() + batch.retained().size());
+        addToLimitedList(batch.retained());
+    }
+
+    /**
+     * Adds events to the list, keeping only the last {@value MAX_ITEMS}. The list is trimmed before adding,
+     * since it cannot be modified from one of its own listeners.
+     */
+    private void addToLimitedList(List<Event> events) {
+        if (events.size() >= MAX_ITEMS) {
+            limitedList.setAll(events.subList(events.size() - MAX_ITEMS, events.size()));
+            return;
+        }
+        int overflow = limitedList.size() + events.size() - MAX_ITEMS;
+        if (overflow > 0) {
+            limitedList.remove(0, overflow);
+        }
+        limitedList.addAll(events);
     }
 
     private EventFilter buildEventFilter() {

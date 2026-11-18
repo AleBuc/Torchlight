@@ -7,8 +7,6 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.Partition;
 import alebuc.torchlight.model.Topic;
-import javafx.application.Platform;
-import javafx.beans.property.LongProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -23,6 +21,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -46,29 +45,26 @@ public class KafkaEventConsumer implements AutoCloseable {
 
     /**
      * Reads a topic from its beginning, then continuously until the reading is stopped, filtering the events
-     * with the provided event filter and adding them to the provided event list. Additionally, it keeps track of
-     * the total number of events read.
+     * with the provided event filter. Each {@code poll()} that brings messages is published as one {@link ReadBatch}.
      * <p>
      * While the reading is paused, the consumer stays open and keeps its position: the reading resumes from there.
      * Blocks until the reading is stopped, so it must run on its own thread.
      *
      * @param reading          controls the reading: pause, resume and stop.
      * @param topicName        name of the Kafka topic from which events will be consumed.
-     * @param eventList        list in which the filtered events will be added after processing.
      * @param eventFilter      filter criteria to include or exclude events based on their timestamp.
-     * @param totalEventsCount a mutable counter to track the total number of processed events.
      * @param keyType          data type of the event key for deserialization.
      * @param valueType        data type of the event value for deserialization.
+     * @param onBatch          receives each batch, on the reading thread.
      * @throws IllegalStateException if the topic does not exist
      * @throws org.apache.kafka.common.KafkaException if the reading fails, for instance if the cluster cannot be reached
      */
     public void processEvents(TopicReading reading,
                               String topicName,
-                              List<Event> eventList,
                               EventFilter eventFilter,
-                              LongProperty totalEventsCount,
                               DataType keyType,
-                              DataType valueType) {
+                              DataType valueType,
+                              Consumer<ReadBatch> onBatch) {
         try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(kafkaProperties.getProperties())) {
             reading.attach(consumer);
             // Asked to the cluster rather than taken from the topic list, which may be outdated.
@@ -110,11 +106,7 @@ public class KafkaEventConsumer implements AutoCloseable {
                         log.debug("{}", event);
                     }
                 }
-                int polledCount = records.count();
-                Platform.runLater(() -> {
-                    totalEventsCount.set(totalEventsCount.get() + polledCount);
-                    eventList.addAll(batch);
-                });
+                onBatch.accept(new ReadBatch(records.count(), batch));
             }
             log.info("Consumption of topic {} stopped.", topicName);
         } catch (RuntimeException e) {
