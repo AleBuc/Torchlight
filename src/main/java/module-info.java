@@ -11,6 +11,7 @@ open module alebuc.torchlight {
     requires kafka.clients;
     requires javafx.graphics;
     requires java.desktop;
+    requires java.prefs;
     requires org.slf4j;
     requires tools.jackson.databind;
     requires com.fasterxml.jackson.annotation;
