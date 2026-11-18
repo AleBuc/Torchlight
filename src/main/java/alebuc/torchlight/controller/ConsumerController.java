@@ -200,22 +200,16 @@ public class ConsumerController {
         this.startChoice.getItems().addAll(StartChoice.values());
         this.startChoice.setConverter(StartChoice.getStringConverter());
         this.startChoice.setValue(StartChoice.DEFAULT);
-        this.startDateChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
-        this.startChoice.setOnAction(_ -> {
-            this.startDateChoice.setVisible(startChoice.getValue().isShowDatePicker());
-            this.startTimeChoice.setVisible(startChoice.getValue().isShowDatePicker());
-        });
-        this.startTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
+        this.startChoice.valueProperty().addListener((_, _, choice) -> showDateTime(choice.isShowDatePicker(),
+                startDateChoice, startTimeChoice));
+        showDateTime(StartChoice.DEFAULT.isShowDatePicker(), startDateChoice, startTimeChoice);
 
         this.endChoice.getItems().addAll(EndChoice.values());
         this.endChoice.setConverter(EndChoice.getStringConverter());
         this.endChoice.setValue(EndChoice.DEFAULT);
-        this.endDateChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
-        this.endChoice.setOnAction(_ -> {
-            this.endDateChoice.setVisible(endChoice.getValue().isShowDatePicker());
-            this.endTimeChoice.setVisible(endChoice.getValue().isShowDatePicker());
-        });
-        this.endTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
+        this.endChoice.valueProperty().addListener((_, _, choice) -> showDateTime(choice.isShowDatePicker(),
+                endDateChoice, endTimeChoice));
+        showDateTime(EndChoice.DEFAULT.isShowDatePicker(), endDateChoice, endTimeChoice);
 
         bindFilters();
         listSizeChoice.getItems().setAll(LIST_SIZES);
@@ -246,6 +240,16 @@ public class ConsumerController {
         label.textProperty().bind(Bindings.createStringBinding(
                 () -> name + ": " + format.format(count.longValue()), count));
         label.setTooltip(new Tooltip(description));
+    }
+
+    /**
+     * Shows or hides date and time pickers. Hidden pickers are not managed, so they leave no gap.
+     */
+    private static void showDateTime(boolean visible, Node... pickers) {
+        for (Node picker : pickers) {
+            picker.setVisible(visible);
+            picker.setManaged(visible);
+        }
     }
 
     /**
@@ -285,9 +289,6 @@ public class ConsumerController {
         readingSettings = currentSettings();
         paused.set(false);
         eventListView.getItems().clear();
-        filteredEventsCount.setVisible(true);
-        retainedEventsCount.setVisible(true);
-        totalEventsCount.setVisible(true);
         totalEventsCountValue.set(0L);
         retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
