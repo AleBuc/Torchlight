@@ -229,6 +229,8 @@ public class MainScreenController implements Initializable {
     public void initialize(URL url, ResourceBundle resourceBundle) {
         initTable();
         refreshButton.setGraphic(Icons.REFRESH.create(18));
+        refreshButton.setAccessibleText("Refresh the topic list");
+        topicSearchField.setAccessibleText("Search topic");
         Node magnifier = Icons.SEARCH.create(16);
         magnifier.setMouseTransparent(true);
         StackPane.setMargin(magnifier, new Insets(0, 10, 0, 0));

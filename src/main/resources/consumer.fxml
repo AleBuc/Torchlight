@@ -40,7 +40,7 @@
             </HBox>
 
             <!-- Filters on one row, display settings at the end -->
-            <HBox alignment="BOTTOM_LEFT" spacing="16.0">
+            <HBox alignment="BOTTOM_LEFT" spacing="16.0" styleClass="filters">
                 <VBox spacing="4.0">
                     <Label styleClass="field-label" text="Show from" />
                     <HBox spacing="6.0">

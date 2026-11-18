@@ -341,6 +341,7 @@ public class ConsumerController {
         newMessagesButton.setGraphic(Icons.ARROW_DOWN.create(12));
         newMessagesButton.setTooltip(new Tooltip("Leave the selected message and follow the new ones"));
         newMessagesButton.setVisible(false);
+        newMessagesButton.setAccessibleText("Show the new messages");
         newMessagesButton.setOnAction(_ -> jumpToNewest());
         StackPane.setAlignment(newMessagesButton, Pos.BOTTOM_CENTER);
         StackPane.setMargin(newMessagesButton, new Insets(0, 0, 14, 0));
@@ -466,6 +467,8 @@ public class ConsumerController {
         }
         readingStatus.getStyleClass().removeAll("state-idle", "state-paused", "state-reading", "state-failed");
         readingStatus.getStyleClass().add(state);
+        // The state is told by its words, the dot only repeats it.
+        readingStatus.setAccessibleText("Reading state: " + readingStatus.getText());
         boolean willReadAgain = reading != null && paused.get() && filtersChanged();
         readingHint.setText(willReadAgain ? "Resume to read the topic again with the new filters." : null);
         lastStatusCount = count;

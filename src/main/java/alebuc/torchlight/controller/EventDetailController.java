@@ -66,6 +66,7 @@ public class EventDetailController {
     public void initialize() {
         closeButton.setGraphic(Icons.CLOSE.create(14));
         closeButton.setTooltip(new Tooltip("Close the detail (Esc)"));
+        closeButton.setAccessibleText("Close the detail");
         copyValueButton.setGraphic(Icons.COPY.create(14));
         // Long values wrap instead of scrolling sideways.
         valueTextField.setWrapText(true);

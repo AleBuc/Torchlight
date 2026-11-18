@@ -7,6 +7,7 @@
     /* Fill of the primary actions: dark enough for white text (4.5:1) */
     -torchlight-primary-fill: #2f6db5;
     -torchlight-muted-text: derive(-fx-text-background-color, 35%);
+    -torchlight-prompt-text: #737373;
     /* Lines around panels and between rows */
     -torchlight-border: derive(-fx-background, -14%);
     -torchlight-border-subtle: derive(-fx-background, -7%);
@@ -27,6 +28,11 @@
     -fx-selection-bar: derive(-torchlight-accent, 60%);
     -fx-selection-bar-non-focused: derive(-torchlight-accent, 75%);
     -fx-font-size: 13px;
+}
+
+/* Examples in empty fields: lighter than typed text, still readable (4.5:1 or more) */
+.text-input {
+    -fx-prompt-text-fill: -torchlight-prompt-text;
 }
 
 /* ---------- Text ---------- */
@@ -579,4 +585,35 @@
 .text-input:invalid:focused {
     -fx-background-color: -torchlight-danger, -fx-control-inner-background;
     -fx-background-insets: -0.5, 1.5;
+}
+
+/* ---------- Readable while locked ---------- */
+
+/*
+ * During a reading, the time filters are locked but still state what is shown: their values stay readable,
+ * only the arrow and the frame fade.
+ */
+.filters .choice-box:disabled,
+.filters .date-picker:disabled,
+.filters .spinner:disabled {
+    -fx-opacity: 1;
+}
+
+.filters .choice-box:disabled > .label,
+.filters .date-picker:disabled > .text-field,
+.filters .spinner:disabled > .text-field {
+    -fx-opacity: 1;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.filters .choice-box:disabled > .open-button,
+.filters .date-picker:disabled > .arrow-button,
+.filters .spinner:disabled > .increment-arrow-button,
+.filters .spinner:disabled > .decrement-arrow-button {
+    -fx-opacity: 0.35;
+}
+
+/* "Produce" is not available yet: its shape stays visible so that the row keeps its layout */
+.topics-table .actions-cell .button:disabled {
+    -fx-opacity: 0.6;
 }
