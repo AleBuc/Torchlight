@@ -31,7 +31,11 @@
             </Label>
             <Region HBox.hgrow="ALWAYS" />
             <Label fx:id="readingStatus" minWidth="-Infinity" text="Not reading" />
-            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume" />
+            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume">
+                <tooltip>
+                    <Tooltip text="Start, pause or resume the reading (Ctrl+P)" />
+                </tooltip>
+            </Button>
         </HBox>
     </top>
 

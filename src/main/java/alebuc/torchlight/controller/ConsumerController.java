@@ -292,7 +292,7 @@ public class ConsumerController {
      * changed during a pause: the topic is then read again from its beginning with the new filters on resume.
      */
     @FXML
-    void consumeButtonAction() {
+    public void consumeButtonAction() {
         if (reading == null) {
             startConsumption();
         } else if (paused.get()) {

@@ -9,6 +9,7 @@
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
@@ -39,10 +40,14 @@
                     </Label>
                 </VBox>
                 <Region HBox.hgrow="ALWAYS" />
-                <CheckBox fx:id="showHiddenTopicsCheckbox" mnemonicParsing="false" text="Show hidden topics" />
-                <Button fx:id="refreshButton" mnemonicParsing="false" onAction="#refreshTopicList" text="Refresh" />
+                <CheckBox fx:id="showHiddenTopicsCheckbox" text="Show _hidden topics" />
+                <Button fx:id="refreshButton" onAction="#refreshTopicList" text="_Refresh">
+                    <tooltip>
+                        <Tooltip text="Refresh the topic list (F5)" />
+                    </tooltip>
+                </Button>
             </HBox>
-            <TextField fx:id="topicSearchField" promptText="Search topic" />
+            <TextField fx:id="topicSearchField" promptText="Search topic (Ctrl+F)" />
             <TableView fx:id="topicsTable" VBox.vgrow="ALWAYS">
                 <columns>
                     <TableColumn fx:id="nameColumn" prefWidth="330.0" style="-fx-alignment: CENTER-LEFT;" text="Name" />
