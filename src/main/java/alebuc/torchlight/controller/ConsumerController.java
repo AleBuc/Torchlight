@@ -2,6 +2,7 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
+import alebuc.torchlight.consumer.TopicReading;
 import alebuc.torchlight.model.DataType;
 import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
@@ -36,7 +37,6 @@ import java.io.IOException;
 import java.net.URL;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.UUID;
 
 import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 
@@ -87,7 +87,7 @@ public class ConsumerController {
     private Button consumeButton;
 
     private Service<Void> consumerService;
-    private UUID stageId;
+    private TopicReading reading;
 
     /**
      * Constructor for the ConsumerController class, responsible for initializing a consumer
@@ -128,9 +128,11 @@ public class ConsumerController {
             log.error("Error during event detail creation.", e);
         }
 
+        // The consumer stays open, paused or not, until the window is closed.
         stage.setOnHiding(_ -> {
-            consumer.stopTopicConsumption(stageId);
-            stage.close();
+            if (reading != null) {
+                reading.stop();
+            }
         });
         stage.show();
     }
@@ -179,53 +181,32 @@ public class ConsumerController {
     /**
      * Handles the action triggered by the consume button in the UI.
      * <p>
-     * This method initiates or stops the event consumption process based on the current state of the consumer service.
-     * If the service is not initialized or currently stopped, the method clears the event list view and starts
-     * the event consumption process. Conversely, if the consumer service is already running, it stops the
-     * topic consumption for the provided stage identifier and updates the consume button's text accordingly.
-     * Additionally, this method toggles the filters in the UI to enable or disable user inputs related
-     * to event filtering.
-     * <p>
-     * Preconditions:
-     * - The consumer service should have been properly initialized for successful event consumption.
-     * - UI components used (e.g., eventListView, consumeButton) should be correctly linked via FXML.
-     * <p>
-     * Postconditions:
-     * - The event list view is cleared when consumption is initiated.
-     * - The consumption state is updated based on user actions, modifying the button's text and enabling
-     * or disabling filters as appropriate.
+     * The first click starts reading the topic from its beginning, then continuously. The next clicks pause and
+     * resume the reading: the consumer keeps its position, so nothing is read twice or missed.
      */
     @FXML
     void consumeButtonAction() {
-        if (consumerService == null || !consumerService.isRunning()) {
+        if (reading == null) {
             eventListView.getItems().clear();
             startConsumption();
-        } else if (consumerService.isRunning()) {
-            consumer.stopTopicConsumption(stageId);
-            consumeButton.setText("Consume");
+            toggleFilters();
+        } else if (reading.isPaused()) {
+            reading.resume();
+            consumeButton.setText("Pause");
+        } else {
+            reading.pause();
+            consumeButton.setText("Resume");
         }
-        toggleFilters();
     }
 
     /**
-     * Initiates the consumption of events by setting up necessary configurations,
-     * building an event filter, and starting the consumer service.
-     * <p>
-     * This method generates a unique identifier for the current stage of consumption
-     * and updates the visibility of the total event count. It constructs an event
-     * filter based on the user-provided configuration, including start and end
-     * choices, as well as optional date and time values.
-     * <p>
-     * A service task is created to process events using the configured event filter
-     * and other parameters such as stage ID, topic name, and limited list data.
-     * The service is then started, and the consume button's text is updated to
-     * indicate that the consumption process can be stopped.
-     * <p>
-     * The method handles potential exceptions during event processing by logging
-     * errors.
+     * Starts reading the topic: builds the event filter from the user's choices, then runs the reading on a
+     * background service, controlled by a new {@link TopicReading}. A failure is shown by
+     * {@link #onConsumptionFailed(Throwable)}.
      */
     private void startConsumption() {
-        stageId = UUID.randomUUID();
+        TopicReading newReading = new TopicReading();
+        reading = newReading;
         filteredEventsCount.setVisible(true);
         totalEventsCount.setVisible(true);
         EventFilter.EventFilterBuilder filterBuilder = EventFilter.builder();
@@ -249,7 +230,7 @@ public class ConsumerController {
                     @Override
                     protected Void call() {
                         consumer.processEvents(
-                                stageId,
+                                newReading,
                                 topicName.getText(),
                                 limitedList,
                                 filterBuilder.build(),
@@ -264,13 +245,14 @@ public class ConsumerController {
         };
         consumerService.setOnFailed(_ -> onConsumptionFailed(consumerService.getException()));
         consumerService.start();
-        consumeButton.setText("Stop");
+        consumeButton.setText("Pause");
     }
 
     /**
      * Shows why the reading failed, and puts the window back in its stopped state.
      */
     private void onConsumptionFailed(Throwable failure) {
+        reading = null;
         consumeButton.setText("Consume");
         toggleFilters();
         Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
