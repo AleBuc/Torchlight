@@ -29,7 +29,6 @@ import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -45,14 +44,13 @@ import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
 import javafx.util.Duration;
 import lombok.Setter;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
-import java.net.URL;
 import java.text.NumberFormat;
 import java.time.LocalTime;
 import java.util.Arrays;
@@ -148,42 +146,38 @@ public class ConsumerController {
     private long lastStatusCount;
 
     /**
-     * Constructor for the ConsumerController class, responsible for initializing a consumer
-     * interface for a specified Kafka topic. This method sets up the necessary UI components
-     * and behavior for consuming and displaying Kafka events in a JavaFX application.
+     * The content of the tab reading this topic.
+     */
+    @Getter
+    private final Node content;
+
+    /**
+     * Builds the reading view of a topic, to show in a tab of the main window.
      *
      * @param topicName the name of the Kafka topic to be consumed
      * @param consumer  the KafkaEventConsumer responsible for managing the consumption of events
+     * @throws IOException if the view cannot be loaded
      */
-    public ConsumerController(String topicName, KafkaEventConsumer consumer) {
+    public ConsumerController(String topicName, KafkaEventConsumer consumer) throws IOException {
         this.consumer = consumer;
+        FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("consumer.fxml"));
+        loader.setController(this);
+        content = loader.load();
+        eventListView.setItems(limitedList);
+        eventListView.setCellFactory(_ -> new EventListCell());
+        initDetail();
+        init(topicName);
+    }
 
-        URL resource = getClass().getClassLoader().getResource("consumer.fxml");
-        FXMLLoader consumerW = new FXMLLoader(resource);
-        consumerW.setController(this);
-        Stage stage = new Stage();
-        try {
-            Scene scene = new Scene(consumerW.load());
-            eventListView.setItems(limitedList);
-            eventListView.setCellFactory(_ -> new EventListCell());
-            initDetail();
-
-            stage.setScene(scene);
-            stage.setTitle("Consume " + topicName);
-            this.init(topicName);
-
-        } catch (IOException e) {
-            log.error("Error during event detail creation.", e);
+    /**
+     * Stops the reading for good and closes its consumer, when the tab or the main window is closed.
+     */
+    public void close() {
+        statusTimeline.stop();
+        if (reading != null) {
+            reading.stop();
         }
-
-        // The consumer stays open, paused or not, until the window is closed.
-        stage.setOnHiding(_ -> {
-            statusTimeline.stop();
-            if (reading != null) {
-                reading.stop();
-            }
-        });
-        stage.show();
+        consumerService.cancel();
     }
 
     /**
@@ -496,7 +490,9 @@ public class ConsumerController {
         alert.setTitle("Torchlight");
         alert.setHeaderText("Could not read the topic " + topicName.getText());
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        alert.initOwner(consumeButton.getScene().getWindow());
+        if (consumeButton.getScene() != null) {
+            alert.initOwner(consumeButton.getScene().getWindow());
+        }
         alert.show();
     }
 

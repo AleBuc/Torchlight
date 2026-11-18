@@ -287,6 +287,11 @@ public class LoginController {
             Stage stage = new Stage();
             // Reminds which cluster the window is connected to.
             stage.setTitle("Torchlight — " + brokerUrl);
+            // Closing the main window stops every reading, and disconnects from the cluster.
+            stage.setOnHidden(_ -> {
+                context.getBean(MainScreenController.class).closeAllReadings();
+                context.close();
+            });
             stage.setScene(new Scene(root));
             Stage loginStage = (Stage) connectButton.getScene().getWindow();
             loginStage.close();
