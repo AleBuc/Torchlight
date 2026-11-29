@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.EventListCell;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.consumer.ReadBatch;
@@ -31,11 +32,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.skin.ListViewSkin;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -57,7 +61,8 @@ import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 public class ConsumerController {
 
     private final KafkaEventConsumer consumer;
-    private static final int MAX_ITEMS = 50;
+    private static final List<Integer> LIST_SIZES = List.of(50, 100, 500, 1_000, 5_000);
+    private static final int DEFAULT_LIST_SIZE = 100;
 
     @FXML
     private Label topicName;
@@ -72,7 +77,7 @@ public class ConsumerController {
      */
     private final LongProperty totalEventsCountValue = new SimpleLongProperty(0);
     /**
-     * Number of messages retained by the filters; only the last {@value MAX_ITEMS} are displayed.
+     * Number of messages retained by the filters; only the last ones, up to the chosen list size, are displayed.
      */
     private final LongProperty retainedEventsCountValue = new SimpleLongProperty(0);
 
@@ -112,6 +117,12 @@ public class ConsumerController {
     @FXML
     private Label readingStatus;
 
+    @FXML
+    private ChoiceBox<Integer> listSizeChoice;
+
+    @FXML
+    private CheckBox followCheckBox;
+
     private final Service<Void> consumerService = createConsumerService();
     private TopicReading reading;
     private final BooleanProperty paused = new SimpleBooleanProperty(false);
@@ -143,6 +154,7 @@ public class ConsumerController {
         try {
             Scene scene = new Scene(consumerW.load());
             eventListView.setItems(limitedList);
+            eventListView.setCellFactory(_ -> new EventListCell());
             eventListView.setOnMouseClicked(mouseEvent -> {
                 if (mouseEvent.getClickCount() == 2) {
                     Event event = eventListView.getSelectionModel().getSelectedItem();
@@ -188,30 +200,32 @@ public class ConsumerController {
         this.startChoice.getItems().addAll(StartChoice.values());
         this.startChoice.setConverter(StartChoice.getStringConverter());
         this.startChoice.setValue(StartChoice.DEFAULT);
-        this.startDateChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
-        this.startChoice.setOnAction(_ -> {
-            this.startDateChoice.setVisible(startChoice.getValue().isShowDatePicker());
-            this.startTimeChoice.setVisible(startChoice.getValue().isShowDatePicker());
-        });
-        this.startTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
+        this.startChoice.valueProperty().addListener((_, _, choice) -> showDateTime(choice.isShowDatePicker(),
+                startDateChoice, startTimeChoice));
+        showDateTime(StartChoice.DEFAULT.isShowDatePicker(), startDateChoice, startTimeChoice);
 
         this.endChoice.getItems().addAll(EndChoice.values());
         this.endChoice.setConverter(EndChoice.getStringConverter());
         this.endChoice.setValue(EndChoice.DEFAULT);
-        this.endDateChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
-        this.endChoice.setOnAction(_ -> {
-            this.endDateChoice.setVisible(endChoice.getValue().isShowDatePicker());
-            this.endTimeChoice.setVisible(endChoice.getValue().isShowDatePicker());
-        });
-        this.endTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
+        this.endChoice.valueProperty().addListener((_, _, choice) -> showDateTime(choice.isShowDatePicker(),
+                endDateChoice, endTimeChoice));
+        showDateTime(EndChoice.DEFAULT.isShowDatePicker(), endDateChoice, endTimeChoice);
 
         bindFilters();
+        listSizeChoice.getItems().setAll(LIST_SIZES);
+        listSizeChoice.setValue(DEFAULT_LIST_SIZE);
+        listSizeChoice.valueProperty().addListener((_, _, size) -> applyListSize(size));
+        followCheckBox.selectedProperty().addListener((_, _, follow) -> {
+            if (follow) {
+                scrollToNewest();
+            }
+        });
         statusTimeline.setCycleCount(Animation.INDEFINITE);
         statusTimeline.play();
         updateStatus();
 
         bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
-                "Messages in the list: the last %d retained ones at most.".formatted(MAX_ITEMS));
+                "Messages in the list: the last retained ones, up to the list size.");
         bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
                 "Messages read that match the filters.");
         bindCounter(totalEventsCount, "Read", totalEventsCountValue,
@@ -226,6 +240,16 @@ public class ConsumerController {
         label.textProperty().bind(Bindings.createStringBinding(
                 () -> name + ": " + format.format(count.longValue()), count));
         label.setTooltip(new Tooltip(description));
+    }
+
+    /**
+     * Shows or hides date and time pickers. Hidden pickers are not managed, so they leave no gap.
+     */
+    private static void showDateTime(boolean visible, Node... pickers) {
+        for (Node picker : pickers) {
+            picker.setVisible(visible);
+            picker.setManaged(visible);
+        }
     }
 
     /**
@@ -265,9 +289,6 @@ public class ConsumerController {
         readingSettings = currentSettings();
         paused.set(false);
         eventListView.getItems().clear();
-        filteredEventsCount.setVisible(true);
-        retainedEventsCount.setVisible(true);
-        totalEventsCount.setVisible(true);
         totalEventsCountValue.set(0L);
         retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
@@ -349,19 +370,65 @@ public class ConsumerController {
     }
 
     /**
-     * Adds events to the list, keeping only the last {@value MAX_ITEMS}. The list is trimmed before adding,
-     * since it cannot be modified from one of its own listeners.
+     * Adds events to the list, keeping only the last ones up to the chosen list size. The list is trimmed before
+     * adding, since it cannot be modified from one of its own listeners.
+     * <p>
+     * With "Follow new messages", the list scrolls to the newest message. Otherwise the rows on screen stay in
+     * place, although the oldest messages are removed above them.
      */
     private void addToLimitedList(List<Event> events) {
-        if (events.size() >= MAX_ITEMS) {
-            limitedList.setAll(events.subList(events.size() - MAX_ITEMS, events.size()));
-            return;
+        int maxItems = listSizeChoice.getValue();
+        int firstVisible = firstVisibleIndex();
+        int removed;
+        if (events.size() >= maxItems) {
+            removed = limitedList.size();
+            limitedList.setAll(events.subList(events.size() - maxItems, events.size()));
+        } else {
+            removed = Math.max(0, limitedList.size() + events.size() - maxItems);
+            if (removed > 0) {
+                limitedList.remove(0, removed);
+            }
+            limitedList.addAll(events);
         }
-        int overflow = limitedList.size() + events.size() - MAX_ITEMS;
-        if (overflow > 0) {
-            limitedList.remove(0, overflow);
+        if (followCheckBox.isSelected()) {
+            scrollToNewest();
+        } else if (removed > 0 && firstVisible >= 0) {
+            eventListView.scrollTo(Math.max(0, firstVisible - removed));
         }
-        limitedList.addAll(events);
+    }
+
+    /**
+     * Shows the newest message at the bottom of the list. The list is laid out first, so that the height of the new
+     * rows is known.
+     */
+    private void scrollToNewest() {
+        if (!limitedList.isEmpty()) {
+            eventListView.layout();
+            eventListView.scrollTo(limitedList.size() - 1);
+        }
+    }
+
+    /**
+     * Applies a new list size, by dropping the oldest messages if the list is too long.
+     */
+    private void applyListSize(int maxItems) {
+        if (limitedList.size() > maxItems) {
+            limitedList.remove(0, limitedList.size() - maxItems);
+        }
+    }
+
+    /**
+     * @return the index of the first row on screen, {@code -1} if unknown
+     */
+    private int firstVisibleIndex() {
+        if (eventListView.getSkin() instanceof ListViewSkin<?> skin) {
+            for (Node child : skin.getChildren()) {
+                if (child instanceof VirtualFlow<?> flow && flow.getFirstVisibleCell() != null) {
+                    return flow.getFirstVisibleCell().getIndex();
+                }
+            }
+        }
+        return -1;
     }
 
     private EventFilter buildEventFilter() {

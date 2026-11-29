@@ -3,88 +3,85 @@
 <?import alebuc.torchlight.component.TimeSpinner?>
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.DatePicker?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.Separator?>
-<?import javafx.scene.layout.ColumnConstraints?>
-<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
-<GridPane prefHeight="600.0" prefWidth="830.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
-    <columnConstraints>
-        <ColumnConstraints hgrow="ALWAYS" prefWidth="590.0" />
-        <ColumnConstraints prefWidth="1.0" />
-        <ColumnConstraints maxWidth="210.0" minWidth="210.0" prefWidth="210.0" />
-    </columnConstraints>
-    <rowConstraints>
-        <RowConstraints prefHeight="100.0" />
-        <RowConstraints prefHeight="1.0" />
-        <RowConstraints vgrow="ALWAYS" />
-    </rowConstraints>
+<BorderPane prefHeight="600.0" prefWidth="900.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
+    <!-- Compact header: the topic, the state of the reading and its button -->
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="12.0">
+            <padding>
+                <Insets bottom="6.0" left="10.0" right="10.0" top="6.0" />
+            </padding>
+            <Label fx:id="topicName" minWidth="0.0" text="TopicName" textOverrun="CENTER_ELLIPSIS">
+                <font>
+                    <Font name="System Bold" size="16.0" />
+                </font>
+            </Label>
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="readingStatus" minWidth="-Infinity" text="Not reading" />
+            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume" />
+        </HBox>
+    </top>
 
-    <!-- Left top content -->
-    <VBox GridPane.columnIndex="0" GridPane.rowIndex="0">
-        <Label fx:id="topicName" alignment="CENTER" contentDisplay="CENTER" maxHeight="1.7976931348623157E308" maxWidth="1.7976931348623157E308" text="TopicName" textAlignment="CENTER" textOverrun="WORD_ELLIPSIS">
-            <font>
-                <Font name="System Bold" size="22.0" />
-            </font>
-        </Label>
-    </VBox>
+    <center>
+        <ListView fx:id="eventListView" />
+    </center>
 
-    <Separator GridPane.columnIndex="0" GridPane.rowIndex="1" />
-
-    <!-- Left center content -->
-    <ListView fx:id="eventListView" GridPane.columnIndex="0" GridPane.rowIndex="2" />
-
-    <Separator orientation="VERTICAL" GridPane.columnIndex="1" GridPane.rowIndex="0" GridPane.rowSpan="3" />
-    <!-- Right content -->
-    <VBox GridPane.columnIndex="2" GridPane.hgrow="NEVER" GridPane.rowSpan="3">
-        <VBox alignment="CENTER_LEFT" prefHeight="200.0" spacing="4.0">
+    <!-- Filters and display settings -->
+    <right>
+        <VBox minWidth="-Infinity" prefWidth="210.0" spacing="4.0">
             <padding>
                 <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
             </padding>
             <Label text="Key type:" />
-            <ChoiceBox fx:id="keyTypeChoice" maxWidth="1.7976931348623157E308" />
+            <ChoiceBox fx:id="keyTypeChoice" maxWidth="Infinity" />
             <Label text="Value type:" />
-            <ChoiceBox fx:id="valueTypeChoice" maxWidth="1.7976931348623157E308" />
-        </VBox>
-        <VBox alignment="CENTER_LEFT" prefHeight="200.0" prefWidth="100.0" spacing="4.0">
-            <padding>
-                <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-            </padding>
-            <Label text="Start to consume from:" />
-            <ChoiceBox fx:id="startChoice" maxWidth="1.7976931348623157E308" prefWidth="189.0" />
-            <DatePicker fx:id="startDateChoice" maxWidth="1.7976931348623157E308" />
-            <TimeSpinner fx:id="startTimeChoice" maxWidth="1.7976931348623157E308" />
-        </VBox>
-        <VBox alignment="CENTER_LEFT" prefHeight="200.0" prefWidth="100.0" spacing="4.0">
-            <padding>
-                <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-            </padding>
-            <Label text="To:" />
-            <ChoiceBox fx:id="endChoice" maxWidth="1.7976931348623157E308" prefWidth="189.0" />
-            <DatePicker fx:id="endDateChoice" maxWidth="1.7976931348623157E308" />
-            <TimeSpinner fx:id="endTimeChoice" maxWidth="1.7976931348623157E308" />
-        </VBox>
-        <VBox alignment="CENTER" prefWidth="100.0">
-            <padding>
-                <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-            </padding>
-            <Label fx:id="readingStatus" maxWidth="Infinity" minHeight="-Infinity" text="Not reading" textAlignment="CENTER" wrapText="true" />
-            <Label fx:id="filteredEventsCount" maxHeight="Infinity" text="filteredEventCount" visible="false" VBox.vgrow="ALWAYS" />
-            <Label fx:id="retainedEventsCount" maxHeight="Infinity" text="retainedEventCount" visible="false" VBox.vgrow="ALWAYS" />
-            <Label fx:id="totalEventsCount" maxHeight="Infinity" text="totalEventCount" visible="false" VBox.vgrow="ALWAYS" />
-            <HBox alignment="CENTER" maxHeight="Infinity" prefHeight="100.0" prefWidth="200.0" spacing="20.0" VBox.vgrow="ALWAYS">
-                <Button fx:id="consumeButton" mnemonicParsing="false" onAction="#consumeButtonAction" text="Consume" HBox.hgrow="ALWAYS" />
+            <ChoiceBox fx:id="valueTypeChoice" maxWidth="Infinity" />
+
+            <Separator>
+                <VBox.margin>
+                    <Insets bottom="4.0" top="4.0" />
+                </VBox.margin>
+            </Separator>
+            <Label text="Show from:" />
+            <ChoiceBox fx:id="startChoice" maxWidth="Infinity" />
+            <DatePicker fx:id="startDateChoice" maxWidth="Infinity" />
+            <TimeSpinner fx:id="startTimeChoice" maxWidth="Infinity" />
+            <Label text="Until:" />
+            <ChoiceBox fx:id="endChoice" maxWidth="Infinity" />
+            <DatePicker fx:id="endDateChoice" maxWidth="Infinity" />
+            <TimeSpinner fx:id="endTimeChoice" maxWidth="Infinity" />
+
+            <Region VBox.vgrow="ALWAYS" />
+
+            <Label fx:id="filteredEventsCount" text="Displayed: 0" />
+            <Label fx:id="retainedEventsCount" text="Retained: 0" />
+            <Label fx:id="totalEventsCount" text="Read: 0" />
+            <Separator>
+                <VBox.margin>
+                    <Insets bottom="4.0" top="4.0" />
+                </VBox.margin>
+            </Separator>
+            <HBox alignment="CENTER_LEFT" spacing="6.0">
+                <Label text="List size:" />
+                <ChoiceBox fx:id="listSizeChoice" />
             </HBox>
-            <VBox.margin>
-                <Insets />
-            </VBox.margin>
+            <CheckBox fx:id="followCheckBox" maxWidth="Infinity" mnemonicParsing="false" selected="true" text="Follow new messages">
+                <tooltip>
+                    <Tooltip text="Scroll to each new message. Uncheck it to read the list while messages keep coming." />
+                </tooltip>
+            </CheckBox>
         </VBox>
-    </VBox>
-</GridPane>
+    </right>
+</BorderPane>

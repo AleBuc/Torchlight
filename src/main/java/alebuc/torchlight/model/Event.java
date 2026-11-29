@@ -15,6 +15,10 @@ import java.time.Instant;
 public class Event {
 
     static final String DESERIALIZATION_ERROR = "Deserialization error";
+    /**
+     * Longest preview, enough to fill a wide list: the rest is cut by the list itself.
+     */
+    private static final int PREVIEW_LENGTH = 500;
 
     String topic;
     int partition;
@@ -68,6 +72,28 @@ public class Event {
      */
     public String getValueAsString() {
         return valueError == null ? ValueUtils.stringOf(value) : DESERIALIZATION_ERROR + ": " + valueError;
+    }
+
+    /**
+     * @return the key on one line, shortened, for a list
+     */
+    public String getKeyPreview() {
+        return preview(key, keyError);
+    }
+
+    /**
+     * @return the value on one line, shortened, for a list
+     */
+    public String getValuePreview() {
+        return preview(value, valueError);
+    }
+
+    private static String preview(Object decoded, String error) {
+        if (error != null) {
+            return DESERIALIZATION_ERROR;
+        }
+        String oneLine = String.valueOf(decoded).replaceAll("\\s+", " ").strip();
+        return oneLine.length() > PREVIEW_LENGTH ? oneLine.substring(0, PREVIEW_LENGTH) + "…" : oneLine;
     }
 
     private static Decoded decode(DataType type, byte[] bytes) {
