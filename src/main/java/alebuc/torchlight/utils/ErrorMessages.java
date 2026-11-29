@@ -4,9 +4,15 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.InvalidPartitionsException;
+import org.apache.kafka.common.errors.InvalidReplicationFactorException;
+import org.apache.kafka.common.errors.InvalidTopicException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.SslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.TopicExistsException;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 
 import javax.net.ssl.SSLException;
 import java.net.UnknownHostException;
@@ -121,6 +127,63 @@ public final class ErrorMessages {
             return new Message("This user is not allowed to list the topics.", Cause.CREDENTIALS, details);
         }
         return new Message("The topic list could not be loaded: " + rootMessage(failure), Cause.OTHER, details);
+    }
+
+    /**
+     * Describes a failure to create a topic.
+     *
+     * @param failure   the failure
+     * @param topicName the name asked for
+     */
+    public static Message topicCreation(Throwable failure, String topicName) {
+        String details = details(failure);
+        if (has(failure, TopicExistsException.class)) {
+            return new Message("A topic named \u201c%s\u201d already exists.".formatted(topicName), Cause.OTHER,
+                    details);
+        }
+        if (has(failure, InvalidTopicException.class)) {
+            return new Message("The cluster refused this name: " + rootMessage(failure), Cause.OTHER, details);
+        }
+        if (has(failure, InvalidReplicationFactorException.class)) {
+            return new Message("The cluster has fewer brokers than this number of copies. Lower it.", Cause.OTHER,
+                    details);
+        }
+        if (has(failure, InvalidPartitionsException.class)) {
+            return new Message("The cluster refused this number of partitions: " + rootMessage(failure),
+                    Cause.OTHER, details);
+        }
+        if (has(failure, AuthorizationException.class)) {
+            return new Message("This user is not allowed to create topics.", Cause.CREDENTIALS, details);
+        }
+        if (has(failure, TimeoutException.class) || has(failure, java.util.concurrent.TimeoutException.class)) {
+            return new Message("The cluster did not answer in time. The topic may still have been created: "
+                    + "refresh the topic list before retrying.", Cause.ADDRESS, details);
+        }
+        return new Message("The topic could not be created: " + rootMessage(failure), Cause.OTHER, details);
+    }
+
+    /**
+     * Describes a failure to send a message to a topic.
+     *
+     * @param failure the failure
+     */
+    public static Message producing(Throwable failure) {
+        String details = details(failure);
+        if (has(failure, RecordTooLargeException.class)) {
+            return new Message("This message is larger than the cluster accepts.", Cause.OTHER, details);
+        }
+        if (has(failure, AuthorizationException.class)) {
+            return new Message("This user is not allowed to write to this topic.", Cause.CREDENTIALS, details);
+        }
+        if (has(failure, UnknownTopicOrPartitionException.class)) {
+            return new Message("This topic or partition no longer exists on the cluster. Refresh the topic list.",
+                    Cause.OTHER, details);
+        }
+        if (has(failure, TimeoutException.class) || has(failure, java.util.concurrent.TimeoutException.class)) {
+            return new Message("The cluster did not confirm the message in time. It may not have been written: "
+                    + "check the topic before sending it again.", Cause.ADDRESS, details);
+        }
+        return new Message("The message was not sent: " + rootMessage(failure), Cause.OTHER, details);
     }
 
     private static boolean has(Throwable failure, Class<? extends Throwable> type) {

@@ -693,3 +693,11 @@
 .topics-table .actions-cell .button:disabled {
     -fx-opacity: 0.6;
 }
+
+/* ---------- Producing tab ---------- */
+
+/* The value of a message being written: monospace, like the values read */
+.message-value {
+    -fx-font-family: monospace;
+    -fx-font-size: 14px;
+}

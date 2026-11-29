@@ -9,7 +9,10 @@ import javafx.geometry.Pos;
 import javafx.css.PseudoClass;
 import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.SettingsWindow;
+import alebuc.torchlight.admin.TopicAdmin;
+import alebuc.torchlight.component.CreateTopicDialog;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
+import alebuc.torchlight.producer.KafkaEventProducer;
 import alebuc.torchlight.model.Topic;
 import alebuc.torchlight.utils.ErrorMessages;
 import javafx.beans.binding.Bindings;
@@ -64,6 +67,8 @@ import java.util.ResourceBundle;
 public class MainScreenController implements Initializable {
     private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
     private final KafkaEventConsumer consumer;
+    private final KafkaEventProducer producer;
+    private final TopicAdmin topicAdmin;
     /**
      * All the topics of the cluster, as last loaded.
      */
@@ -86,6 +91,8 @@ public class MainScreenController implements Initializable {
     private Button topicsNavButton;
     @FXML
     private Button settingsButton;
+    @FXML
+    private Button newTopicButton;
 
     @FXML
     private StackPane searchBox;
@@ -144,6 +151,16 @@ public class MainScreenController implements Initializable {
      * The open reading tabs, by topic name: a topic is read in one tab at most.
      */
     private final Map<String, Tab> readingTabs = new HashMap<>();
+
+    /**
+     * The open producing tabs, by topic name: a topic is written from one tab at most.
+     */
+    private final Map<String, Tab> producingTabs = new HashMap<>();
+
+    /**
+     * The topic just created, selected once the refreshed list holds it.
+     */
+    private String topicToSelect;
 
     /**
      * Loads the topic list on a background thread, since it waits for the cluster: the window stays responsive
@@ -205,6 +222,44 @@ public class MainScreenController implements Initializable {
     private void showTopics(List<Topic> loadedTopics) {
         allTopics.setAll(loadedTopics);
         updateCounts();
+        selectCreatedTopic();
+    }
+
+    /**
+     * Opens the window creating a topic. Once created, the list is refreshed and the topic selected in it.
+     */
+    @FXML
+    void createTopic() {
+        List<String> existingNames = allTopics.stream().map(Topic::getName).toList();
+        CreateTopicDialog.show(newTopicButton.getScene().getWindow(), topicAdmin, existingNames, created -> {
+            topicToSelect = created;
+            mainTabs.getSelectionModel().select(topicsTab);
+            refreshTopicList(null);
+        });
+    }
+
+    /**
+     * Selects the topic just created, clearing a search that would hide it.
+     */
+    private void selectCreatedTopic() {
+        String name = topicToSelect;
+        topicToSelect = null;
+        if (name == null) {
+            return;
+        }
+        Topic created = allTopics.stream().filter(topic -> topic.getName().equals(name)).findFirst().orElse(null);
+        if (created == null) {
+            return;
+        }
+        if (!visibleTopics.contains(created)) {
+            topicSearchField.clear();
+            if (name.startsWith("_")) {
+                showHiddenTopicsCheckbox.setSelected(true);
+            }
+        }
+        topicsTable.getSelectionModel().select(created);
+        topicsTable.scrollTo(created);
+        topicsTable.requestFocus();
     }
 
     /**
@@ -307,6 +362,8 @@ public class MainScreenController implements Initializable {
         searchBox.getChildren().add(magnifier);
         topicsNavButton.setGraphic(Icons.TOPICS.create(16));
         settingsButton.setGraphic(Icons.SETTINGS.create(16));
+        newTopicButton.setGraphic(Icons.ADD.create(14));
+        newTopicButton.setGraphicTextGap(8.0);
         // The navigation item is highlighted while the topic list is shown.
         topicsTab.selectedProperty().addListener((_, _, selected) ->
                 topicsNavButton.pseudoClassStateChanged(ACTIVE, selected));
@@ -330,6 +387,7 @@ public class MainScreenController implements Initializable {
      * <ul>
      *     <li>Ctrl+F (⌘F on macOS): search a topic, or find a message in a reading tab,</li>
      *     <li>F5 or Ctrl+R: refresh the topic list,</li>
+     *     <li>Ctrl+N: create a topic,</li>
      *     <li>Ctrl+P: start, pause or resume the reading of the current tab.</li>
      * </ul>
      */
@@ -350,6 +408,7 @@ public class MainScreenController implements Initializable {
         };
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), refresh);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), refresh);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN), this::createTopic);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.P, KeyCombination.SHORTCUT_DOWN), () -> {
             if (mainTabs.getSelectionModel().getSelectedItem().getUserData() instanceof ConsumerController reading) {
                 reading.consumeButtonAction();
@@ -436,6 +495,33 @@ public class MainScreenController implements Initializable {
     }
 
     /**
+     * Opens a tab writing to the topic, or brings back the tab that already writes to it.
+     */
+    private void produceTopic(Topic topic) {
+        Tab existing = producingTabs.get(topic.getName());
+        if (existing != null) {
+            mainTabs.getSelectionModel().select(existing);
+            return;
+        }
+        ProducerController controller;
+        try {
+            controller = new ProducerController(topic, producer, () -> consumeTopic(topic));
+        } catch (IOException e) {
+            log.error("Could not open the producing to topic {}", topic.getName(), e);
+            return;
+        }
+        // The same topic can be read in another tab: the title tells the two apart.
+        Tab tab = new Tab("Produce \u00b7 " + topic.getName(), controller.getContent());
+        tab.setTooltip(new Tooltip("Send messages to " + topic.getName()));
+        tab.setOnClosed(_ -> producingTabs.remove(topic.getName()));
+        tab.setUserData(controller);
+        producingTabs.put(topic.getName(), tab);
+        mainTabs.getTabs().add(tab);
+        mainTabs.getSelectionModel().select(tab);
+        controller.focusValue();
+    }
+
+    /**
      * Stops all the readings, when the main window is closed.
      */
     public void closeAllReadings() {
@@ -451,19 +537,14 @@ public class MainScreenController implements Initializable {
     private class ActionsCell extends TableCell<Topic, Topic> {
         private final Button consumeButton = new Button("Consume");
         private final Button produceButton = new Button("Produce");
-        /**
-         * A disabled button gets no mouse event, so its tooltip is installed on this wrapper instead.
-         */
-        private final StackPane produceWrapper = new StackPane(produceButton);
-        private final HBox buttons = new HBox(8.0, consumeButton, produceWrapper);
+        private final HBox buttons = new HBox(8.0, consumeButton, produceButton);
 
         ActionsCell() {
             buttons.setAlignment(Pos.CENTER_RIGHT);
             consumeButton.setMinWidth(Region.USE_PREF_SIZE);
             produceButton.setMinWidth(Region.USE_PREF_SIZE);
-            produceButton.setDisable(true);
-            Tooltip.install(produceWrapper, new Tooltip("Producing messages is not available yet."));
             consumeButton.setOnAction(_ -> consumeTopic(getItem()));
+            produceButton.setOnAction(_ -> produceTopic(getItem()));
         }
 
         @Override
