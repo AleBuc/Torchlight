@@ -76,8 +76,23 @@ mvn clean package -Ppackage
 builds an application with its own Java runtime in `target/jpackage/dist/Torchlight`: run `bin/Torchlight`
 (`Torchlight.exe` on Windows). It only runs on the platform it was built on.
 
-Pushing a version tag, such as `v0.1.0`, builds the application for Linux and Windows and publishes it as a GitHub
-release.
+### Executable jar
+
+```shell
+mvn clean package -Pexecutable-jar
+```
+
+builds `target/torchlight-<version>.jar`, a single jar for Linux (x64), Windows (x64) and macOS (Apple silicon).
+It holds the application and its dependencies, but no Java runtime: with Java 25 or later installed, run
+
+```shell
+java -jar torchlight-<version>.jar
+```
+
+### Releases
+
+Pushing a version tag, such as `v0.1.0`, publishes a GitHub release with the self-contained application for Linux
+and Windows, and the executable jar. The tag must match the version of the `pom.xml`.
 
 ## License
 

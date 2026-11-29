@@ -75,9 +75,35 @@ jobs:
           path: ${{ matrix.archive }}
           if-no-files-found: error
 
+  jar:
+    name: Executable jar
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # One jar for Linux, Windows and macOS: it holds the JavaFX native libraries of each, and needs a Java runtime.
+      - name: Build the executable jar
+        run: mvn --batch-mode --no-transfer-progress -Pexecutable-jar -DskipTests package
+
+      - name: Name the jar after the tag
+        run: mv target/torchlight-*.jar "torchlight-$GITHUB_REF_NAME.jar"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: executable-jar
+          path: torchlight-${{ github.ref_name }}.jar
+          if-no-files-found: error
+
   release:
     name: Publish the release
-    needs: package
+    needs: [package, jar]
     runs-on: ubuntu-latest
     permissions:
       contents: write
