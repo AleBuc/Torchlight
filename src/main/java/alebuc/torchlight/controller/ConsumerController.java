@@ -2,37 +2,54 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
+import alebuc.torchlight.consumer.ReadBatch;
+import alebuc.torchlight.consumer.TopicReading;
 import alebuc.torchlight.model.DataType;
 import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
 import alebuc.torchlight.utils.ConsumerUtils;
+import javafx.animation.Animation;
+import javafx.application.Platform;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.NumberExpression;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
-import java.time.LocalDateTime;
+import java.text.NumberFormat;
 import java.time.LocalTime;
-import java.util.UUID;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
 
 import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 
@@ -50,7 +67,14 @@ public class ConsumerController {
     private ListView<Event> eventListView;
 
     private final ObservableList<Event> limitedList = FXCollections.observableArrayList();
+    /**
+     * Number of messages read from the topic by the current reading.
+     */
     private final LongProperty totalEventsCountValue = new SimpleLongProperty(0);
+    /**
+     * Number of messages retained by the filters; only the last {@value MAX_ITEMS} are displayed.
+     */
+    private final LongProperty retainedEventsCountValue = new SimpleLongProperty(0);
 
     @FXML
     private ChoiceBox<DataType> keyTypeChoice;
@@ -80,10 +104,26 @@ public class ConsumerController {
     private Label totalEventsCount;
 
     @FXML
+    private Label retainedEventsCount;
+
+    @FXML
     private Button consumeButton;
 
-    private Service<Void> consumerService;
-    private UUID stageId;
+    @FXML
+    private Label readingStatus;
+
+    private final Service<Void> consumerService = createConsumerService();
+    private TopicReading reading;
+    private final BooleanProperty paused = new SimpleBooleanProperty(false);
+    /**
+     * Filters of the current reading, to know on resume whether the user changed them during the pause.
+     */
+    private List<Object> readingSettings;
+    /**
+     * Refreshes {@link #readingStatus}, with the reading rate.
+     */
+    private final Timeline statusTimeline = new Timeline(new KeyFrame(Duration.seconds(1), _ -> updateStatus()));
+    private long lastStatusCount;
 
     /**
      * Constructor for the ConsumerController class, responsible for initializing a consumer
@@ -95,12 +135,6 @@ public class ConsumerController {
      */
     public ConsumerController(String topicName, KafkaEventConsumer consumer) {
         this.consumer = consumer;
-
-        limitedList.addListener((ListChangeListener<Event>) change -> {
-            if (limitedList.size() > MAX_ITEMS) {
-                limitedList.remove(0, limitedList.size() - MAX_ITEMS);
-            }
-        });
 
         URL resource = ConsumerUtils.class.getClassLoader().getResource("consumer.fxml");
         FXMLLoader consumerW = new FXMLLoader(resource);
@@ -124,9 +158,12 @@ public class ConsumerController {
             log.error("Error during event detail creation.", e);
         }
 
+        // The consumer stays open, paused or not, until the window is closed.
         stage.setOnHiding(_ -> {
-            consumer.stopTopicConsumption(stageId);
-            stage.close();
+            statusTimeline.stop();
+            if (reading != null) {
+                reading.stop();
+            }
         });
         stage.show();
     }
@@ -168,124 +205,205 @@ public class ConsumerController {
         });
         this.endTimeChoice.setVisible(StartChoice.DEFAULT.isShowDatePicker());
 
-        filteredEventsCount.textProperty().bind(Bindings.size(limitedList).asString("%d filtered events"));
-        totalEventsCount.textProperty().bind(totalEventsCountValue.asString("%d events in topic"));
+        bindFilters();
+        statusTimeline.setCycleCount(Animation.INDEFINITE);
+        statusTimeline.play();
+        updateStatus();
+
+        bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
+                "Messages in the list: the last %d retained ones at most.".formatted(MAX_ITEMS));
+        bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
+                "Messages read that match the filters.");
+        bindCounter(totalEventsCount, "Read", totalEventsCountValue,
+                "Messages read from the topic since the reading started.");
+    }
+
+    /**
+     * Shows a counter as "Label: 12,345", with the thousands separator of the user's locale.
+     */
+    private static void bindCounter(Label label, String name, NumberExpression count, String description) {
+        NumberFormat format = NumberFormat.getIntegerInstance();
+        label.textProperty().bind(Bindings.createStringBinding(
+                () -> name + ": " + format.format(count.longValue()), count));
+        label.setTooltip(new Tooltip(description));
     }
 
     /**
      * Handles the action triggered by the consume button in the UI.
      * <p>
-     * This method initiates or stops the event consumption process based on the current state of the consumer service.
-     * If the service is not initialized or currently stopped, the method clears the event list view and starts
-     * the event consumption process. Conversely, if the consumer service is already running, it stops the
-     * topic consumption for the provided stage identifier and updates the consume button's text accordingly.
-     * Additionally, this method toggles the filters in the UI to enable or disable user inputs related
-     * to event filtering.
-     * <p>
-     * Preconditions:
-     * - The consumer service should have been properly initialized for successful event consumption.
-     * - UI components used (e.g., eventListView, consumeButton) should be correctly linked via FXML.
-     * <p>
-     * Postconditions:
-     * - The event list view is cleared when consumption is initiated.
-     * - The consumption state is updated based on user actions, modifying the button's text and enabling
-     * or disabling filters as appropriate.
+     * The first click starts reading the topic from its beginning, then continuously. The next clicks pause and
+     * resume the reading: the consumer keeps its position, so nothing is read twice or missed. The filters can be
+     * changed during a pause: the topic is then read again from its beginning with the new filters on resume.
      */
     @FXML
     void consumeButtonAction() {
-        if (consumerService == null || !consumerService.isRunning()) {
-            eventListView.getItems().clear();
+        if (reading == null) {
             startConsumption();
-        } else if (consumerService.isRunning()) {
-            consumer.stopTopicConsumption(stageId);
-            consumeButton.setText("Consume");
+        } else if (paused.get()) {
+            if (filtersChanged()) {
+                // Restarting the service cancels the current task, which stops its reading.
+                startConsumption();
+            } else {
+                reading.resume();
+                paused.set(false);
+                consumeButton.setText("Pause");
+            }
+        } else {
+            reading.pause();
+            paused.set(true);
+            consumeButton.setText("Resume");
         }
-        toggleFilters();
+        updateStatus();
     }
 
     /**
-     * Initiates the consumption of events by setting up necessary configurations,
-     * building an event filter, and starting the consumer service.
-     * <p>
-     * This method generates a unique identifier for the current stage of consumption
-     * and updates the visibility of the total event count. It constructs an event
-     * filter based on the user-provided configuration, including start and end
-     * choices, as well as optional date and time values.
-     * <p>
-     * A service task is created to process events using the configured event filter
-     * and other parameters such as stage ID, topic name, and limited list data.
-     * The service is then started, and the consume button's text is updated to
-     * indicate that the consumption process can be stopped.
-     * <p>
-     * The method handles potential exceptions during event processing by logging
-     * errors.
+     * Starts reading the topic on {@link #consumerService}, controlled by a new {@link TopicReading}.
+     * A failure is shown by {@link #onConsumptionFailed(Throwable)}.
      */
     private void startConsumption() {
-        stageId = UUID.randomUUID();
+        reading = new TopicReading();
+        readingSettings = currentSettings();
+        paused.set(false);
+        eventListView.getItems().clear();
         filteredEventsCount.setVisible(true);
+        retainedEventsCount.setVisible(true);
         totalEventsCount.setVisible(true);
-        EventFilter.EventFilterBuilder filterBuilder = EventFilter.builder();
-        filterBuilder.startChoice(startChoice.getValue());
-        filterBuilder.endChoice(endChoice.getValue());
-        if (startDateChoice != null && startDateChoice.getValue() != null) {
-            LocalDateTime startLocalDateTime = startDateChoice.getValue()
-                    .atTime(startTimeChoice != null ? startTimeChoice.getValue() : LocalTime.MIDNIGHT);
-            filterBuilder.startLocalDateTime(startLocalDateTime);
-        }
-        if (endDateChoice != null && endDateChoice.getValue() != null) {
-            LocalDateTime endLocalDateTime = endDateChoice.getValue()
-                    .atTime(endTimeChoice != null ? endTimeChoice.getValue() : LocalTime.MIDNIGHT);
-            filterBuilder.endLocalDateTime(endLocalDateTime);
-        }
         totalEventsCountValue.set(0L);
-        consumerService = new Service<>() {
+        retainedEventsCountValue.set(0L);
+        lastStatusCount = 0L;
+        consumerService.restart();
+        consumeButton.setText("Pause");
+    }
+
+    private List<Object> currentSettings() {
+        return Arrays.asList(keyTypeChoice.getValue(), valueTypeChoice.getValue(),
+                startChoice.getValue(), startDateChoice.getValue(), startTimeChoice.getValue(),
+                endChoice.getValue(), endDateChoice.getValue(), endTimeChoice.getValue());
+    }
+
+    private boolean filtersChanged() {
+        return readingSettings != null && !readingSettings.equals(currentSettings());
+    }
+
+    private void updateStatus() {
+        long count = totalEventsCountValue.get();
+        if (reading == null) {
+            readingStatus.setText("Not reading");
+        } else if (paused.get()) {
+            readingStatus.setText(filtersChanged()
+                    ? "Paused: the topic will be read again with the new filters"
+                    : "Paused");
+        } else {
+            readingStatus.setText("Reading: %d messages/s".formatted(Math.max(0L, count - lastStatusCount)));
+        }
+        lastStatusCount = count;
+    }
+
+    /**
+     * Creates the service running the readings. Its task is created on the JavaFX thread when the service starts,
+     * so it takes the filters chosen at that time.
+     */
+    private Service<Void> createConsumerService() {
+        Service<Void> service = new Service<>() {
             @Override
             protected Task<Void> createTask() {
+                TopicReading taskReading = reading;
+                String topic = topicName.getText();
+                EventFilter eventFilter = buildEventFilter();
+                DataType keyType = keyTypeChoice.getValue();
+                DataType valueType = valueTypeChoice.getValue();
                 return new Task<>() {
                     @Override
                     protected Void call() {
-                        try {
-                            consumer.processEvents(
-                                    stageId,
-                                    topicName.getText(),
-                                    limitedList,
-                                    filterBuilder.build(),
-                                    totalEventsCountValue,
-                                    keyTypeChoice.getValue(),
-                                    valueTypeChoice.getValue()
-                            );
-                        } catch (Exception e) {
-                            log.error(String.valueOf(e));
-                        }
+                        consumer.processEvents(taskReading, topic, eventFilter, keyType, valueType,
+                                batch -> Platform.runLater(() -> showBatch(taskReading, batch)));
                         return null;
+                    }
+
+                    /**
+                     * Stops the reading instead of interrupting its thread, which would prevent the consumer
+                     * from closing properly.
+                     */
+                    @Override
+                    public boolean cancel(boolean mayInterruptIfRunning) {
+                        taskReading.stop();
+                        return super.cancel(false);
                     }
                 };
             }
         };
-        consumerService.start();
-        consumeButton.setText("Stop");
+        service.setOnFailed(_ -> onConsumptionFailed(service.getException()));
+        return service;
     }
 
     /**
-     * Toggles the enabled/disabled state of start and end filter UI components.
-     * <p>
-     * This method checks the current state of the `startChoice` component
-     * (enabled or disabled). It then switches its state and also updates the
-     * state of related components (`keyTypeChoice`, `valueTypeChoice`, `startDateChoice`,
-     * `startTimeChoice`, `endChoice`, `endDateChoice`, `endTimeChoice`) to match the new state.
+     * Adds a batch to the list and the counters, unless it comes from a reading that was replaced meanwhile.
      */
-    private void toggleFilters() {
-        boolean currentlyDisabled = startChoice.isDisabled();
-        keyTypeChoice.setDisable(!currentlyDisabled);
-        valueTypeChoice.setDisable(!currentlyDisabled);
-        startChoice.setDisable(!currentlyDisabled);
-        startDateChoice.setDisable(!currentlyDisabled);
-        startTimeChoice.setDisable(!currentlyDisabled);
+    private void showBatch(TopicReading batchReading, ReadBatch batch) {
+        if (batchReading != reading) {
+            return;
+        }
+        totalEventsCountValue.set(totalEventsCountValue.get() + batch.readCount());
+        retainedEventsCountValue.set(retainedEventsCountValue.get() + batch.retained().size());
+        addToLimitedList(batch.retained());
+    }
 
-        endChoice.setDisable(!currentlyDisabled);
-        endDateChoice.setDisable(!currentlyDisabled);
-        endTimeChoice.setDisable(!currentlyDisabled);
+    /**
+     * Adds events to the list, keeping only the last {@value MAX_ITEMS}. The list is trimmed before adding,
+     * since it cannot be modified from one of its own listeners.
+     */
+    private void addToLimitedList(List<Event> events) {
+        if (events.size() >= MAX_ITEMS) {
+            limitedList.setAll(events.subList(events.size() - MAX_ITEMS, events.size()));
+            return;
+        }
+        int overflow = limitedList.size() + events.size() - MAX_ITEMS;
+        if (overflow > 0) {
+            limitedList.remove(0, overflow);
+        }
+        limitedList.addAll(events);
+    }
+
+    private EventFilter buildEventFilter() {
+        EventFilter.EventFilterBuilder filterBuilder = EventFilter.builder();
+        filterBuilder.startChoice(startChoice.getValue());
+        filterBuilder.endChoice(endChoice.getValue());
+        if (startDateChoice.getValue() != null) {
+            LocalTime startTime = Optional.ofNullable(startTimeChoice.getValue()).orElse(LocalTime.MIDNIGHT);
+            filterBuilder.startLocalDateTime(startDateChoice.getValue().atTime(startTime));
+        }
+        if (endDateChoice.getValue() != null) {
+            LocalTime endTime = Optional.ofNullable(endTimeChoice.getValue()).orElse(LocalTime.MIDNIGHT);
+            filterBuilder.endLocalDateTime(endDateChoice.getValue().atTime(endTime));
+        }
+        return filterBuilder.build();
+    }
+
+    /**
+     * Shows why the reading failed, and puts the window back in its stopped state.
+     */
+    private void onConsumptionFailed(Throwable failure) {
+        reading = null;
+        paused.set(false);
+        updateStatus();
+        consumeButton.setText("Consume");
+        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
+        alert.setTitle("Torchlight");
+        alert.setHeaderText("Could not read the topic " + topicName.getText());
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.initOwner(consumeButton.getScene().getWindow());
+        alert.show();
+    }
+
+    /**
+     * Disables the filters while a reading runs and is not paused, according to the actual state of the reading:
+     * they cannot get out of sync with it, whatever the clicks.
+     */
+    private void bindFilters() {
+        for (Node filter : List.of(keyTypeChoice, valueTypeChoice, startChoice, startDateChoice, startTimeChoice,
+                endChoice, endDateChoice, endTimeChoice)) {
+            filter.disableProperty().bind(consumerService.runningProperty().and(paused.not()));
+        }
     }
 
 }
-
