@@ -1,6 +1,6 @@
 package alebuc.torchlight.controller;
 
-import alebuc.torchlight.component.Theme;
+import alebuc.torchlight.component.Dialogs;
 import java.text.NumberFormat;
 import org.apache.commons.lang3.StringUtils;
 import javafx.scene.Node;
@@ -8,11 +8,16 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.css.PseudoClass;
 import alebuc.torchlight.component.Icons;
+import alebuc.torchlight.component.SettingsWindow;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
 import alebuc.torchlight.utils.ErrorMessages;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
@@ -24,11 +29,10 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableCell;
@@ -80,6 +84,8 @@ public class MainScreenController implements Initializable {
 
     @FXML
     private Button topicsNavButton;
+    @FXML
+    private Button settingsButton;
 
     @FXML
     private StackPane searchBox;
@@ -95,6 +101,23 @@ public class MainScreenController implements Initializable {
 
     @FXML
     private CheckBox showHiddenTopicsCheckbox;
+
+    /**
+     * Why the last loading of the topic list failed, above the table.
+     */
+    @FXML
+    private HBox loadErrorBox;
+    @FXML
+    private Label loadErrorLabel;
+
+    /**
+     * Whether the topic list is being loaded.
+     */
+    private final BooleanProperty loadingTopics = new SimpleBooleanProperty(false);
+    /**
+     * Why the last loading failed, {@code null} if it succeeded or is still running.
+     */
+    private final ObjectProperty<ErrorMessages.Message> loadFailure = new SimpleObjectProperty<>();
 
     @FXML
     private TableView<Topic> topicsTable;
@@ -135,23 +158,48 @@ public class MainScreenController implements Initializable {
                 return consumer.getTopics();
             }
         };
-        loading.setOnSucceeded(_ -> showTopics(loading.getValue()));
-        loading.setOnFailed(_ -> onLoadingFailed(loading.getException()));
+        loading.setOnSucceeded(_ -> {
+            loadingTopics.set(false);
+            showTopics(loading.getValue());
+        });
+        loading.setOnFailed(_ -> {
+            loadingTopics.set(false);
+            onLoadingFailed(loading.getException());
+        });
         refreshButton.disableProperty().bind(loading.runningProperty());
+        loadFailure.set(null);
+        showLoadError(null);
+        loadingTopics.set(true);
+        if (allTopics.isEmpty()) {
+            summaryLabel.setText("Loading the topics\u2026");
+        }
         Thread.ofPlatform().name("torchlight-topics").daemon().start(loading);
     }
 
     private void onLoadingFailed(Throwable failure) {
         log.warn("Could not load the topic list", failure);
-        Alert alert = new Alert(Alert.AlertType.ERROR, ErrorMessages.topicList(failure).summary(), ButtonType.OK);
-        alert.setTitle("Torchlight");
-        alert.setHeaderText("The topic list could not be refreshed");
-        Theme.apply(alert);
-        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        if (refreshButton.getScene() != null && refreshButton.getScene().getWindow() != null) {
-            alert.initOwner(refreshButton.getScene().getWindow());
+        ErrorMessages.Message message = ErrorMessages.topicList(failure);
+        loadFailure.set(message);
+        // The topics loaded before stay in the table: the failure is said above it, not in place of it.
+        showLoadError(allTopics.isEmpty() ? message.summary()
+                : message.summary() + " The list below is the last one loaded.");
+        if (allTopics.isEmpty()) {
+            summaryLabel.setText("Topics not loaded");
         }
-        alert.show();
+    }
+
+    private void showLoadError(String text) {
+        loadErrorLabel.setText(text);
+        loadErrorBox.setVisible(text != null);
+        loadErrorBox.setManaged(text != null);
+    }
+
+    @FXML
+    void showLoadErrorDetails() {
+        if (loadFailure.get() != null) {
+            Dialogs.showTechnicalDetails(refreshButton.getScene() == null ? null : refreshButton.getScene().getWindow(),
+                    loadFailure.get().details());
+        }
     }
 
     private void showTopics(List<Topic> loadedTopics) {
@@ -173,7 +221,8 @@ public class MainScreenController implements Initializable {
     }
 
     /**
-     * Says why the table is empty: no topic yet, or no topic matching the search, which can then be cleared.
+     * Says why the table is empty: topics still loading, loading failed (with a retry), no topic yet, or no topic
+     * matching the search, which can then be cleared.
      */
     private void initPlaceholder() {
         Label message = new Label();
@@ -183,16 +232,32 @@ public class MainScreenController implements Initializable {
             topicSearchField.clear();
             topicSearchField.requestFocus();
         });
-        clearSearch.visibleProperty().bind(topicSearchField.textProperty().isNotEmpty());
+        // Before any topic is loaded, the search has nothing to do with the empty table.
+        clearSearch.visibleProperty().bind(topicSearchField.textProperty().isNotEmpty()
+                .and(Bindings.isNotEmpty(allTopics)));
         clearSearch.managedProperty().bind(clearSearch.visibleProperty());
+        ProgressIndicator progress = new ProgressIndicator();
+        progress.setMaxSize(24.0, 24.0);
+        progress.visibleProperty().bind(loadingTopics.and(Bindings.isEmpty(allTopics)));
+        progress.managedProperty().bind(progress.visibleProperty());
+        Button retry = new Button("Retry");
+        retry.setOnAction(_ -> refreshTopicList(null));
+        retry.visibleProperty().bind(loadFailure.isNotNull().and(Bindings.isEmpty(allTopics)));
+        retry.managedProperty().bind(retry.visibleProperty());
         message.textProperty().bind(Bindings.createStringBinding(() -> {
             String search = topicSearchField.getText();
+            if (allTopics.isEmpty() && loadingTopics.get()) {
+                return "Loading the topics\u2026";
+            }
+            if (allTopics.isEmpty() && loadFailure.get() != null) {
+                return "The topics could not be loaded.";
+            }
             if (StringUtils.isNotEmpty(search)) {
                 return "No topic matches \u201c%s\u201d.".formatted(search);
             }
             return allTopics.isEmpty() ? "This cluster has no topic yet." : "Only internal topics: turn on \u201cShow internal topics\u201d.";
-        }, topicSearchField.textProperty(), allTopics));
-        VBox placeholder = new VBox(12.0, message, clearSearch);
+        }, topicSearchField.textProperty(), allTopics, loadingTopics, loadFailure));
+        VBox placeholder = new VBox(12.0, progress, message, clearSearch, retry);
         placeholder.setAlignment(Pos.CENTER);
         topicsTable.setPlaceholder(placeholder);
     }
@@ -216,6 +281,11 @@ public class MainScreenController implements Initializable {
     }
 
     @FXML
+    void showSettings() {
+        SettingsWindow.show(settingsButton.getScene().getWindow());
+    }
+
+    @FXML
     void showTopicsTab() {
         mainTabs.getSelectionModel().select(topicsTab);
         topicSearchField.requestFocus();
@@ -236,6 +306,7 @@ public class MainScreenController implements Initializable {
         StackPane.setMargin(magnifier, new Insets(0, 10, 0, 0));
         searchBox.getChildren().add(magnifier);
         topicsNavButton.setGraphic(Icons.TOPICS.create(16));
+        settingsButton.setGraphic(Icons.SETTINGS.create(16));
         // The navigation item is highlighted while the topic list is shown.
         topicsTab.selectedProperty().addListener((_, _, selected) ->
                 topicsNavButton.pseudoClassStateChanged(ACTIVE, selected));
@@ -257,13 +328,17 @@ public class MainScreenController implements Initializable {
     /**
      * Keyboard shortcuts of the main window:
      * <ul>
-     *     <li>Ctrl+F (⌘F on macOS): search a topic,</li>
+     *     <li>Ctrl+F (⌘F on macOS): search a topic, or find a message in a reading tab,</li>
      *     <li>F5 or Ctrl+R: refresh the topic list,</li>
      *     <li>Ctrl+P: start, pause or resume the reading of the current tab.</li>
      * </ul>
      */
     private void addShortcuts(Scene scene) {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), () -> {
+            if (mainTabs.getSelectionModel().getSelectedItem().getUserData() instanceof ConsumerController reading) {
+                reading.focusFind();
+                return;
+            }
             mainTabs.getSelectionModel().selectFirst();
             topicSearchField.requestFocus();
             topicSearchField.selectAll();

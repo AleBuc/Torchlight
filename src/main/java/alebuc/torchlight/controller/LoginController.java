@@ -1,6 +1,8 @@
 package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.Icons;
+import alebuc.torchlight.component.PromptMarquee;
+import alebuc.torchlight.component.SettingsWindow;
 import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.configuration.AppConfiguration;
 import alebuc.torchlight.configuration.KafkaProperties;
@@ -119,6 +121,8 @@ public class LoginController {
     @FXML
     private Button newProfileButton;
     @FXML
+    private Button settingsButton;
+    @FXML
     private Button deleteProfileButton;
     @FXML
     private Button saveAndConnectButton;
@@ -176,6 +180,9 @@ public class LoginController {
         profileListView.setPlaceholder(noProfile);
         profileListView.setCellFactory(listView -> new ProfileCell());
         newProfileButton.setGraphic(Icons.ADD.create(16));
+        settingsButton.setGraphic(Icons.SETTINGS.create(16));
+        // The prompt of the password is longer than its field.
+        PromptMarquee.install(secret);
         newProfileButton.disableProperty().bind(connecting);
         profileListView.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldValue, newValue) -> {
@@ -278,6 +285,11 @@ public class LoginController {
     /**
      * Starts a new profile: clears the form, fills it with a local cluster and moves to the profile name.
      */
+    @FXML
+    void showSettings() {
+        SettingsWindow.show(settingsButton.getScene().getWindow());
+    }
+
     @FXML
     void onNewProfileButtonAction(ActionEvent event) {
         clearForm();
@@ -448,6 +460,9 @@ public class LoginController {
                 context.close();
             });
             stage.setScene(new Scene(root));
+            // Below this size, the filters of a reading and the detail of a message no longer fit.
+            stage.setMinWidth(960.0);
+            stage.setMinHeight(640.0);
             Theme.apply(stage);
             Stage loginStage = (Stage) connectButton.getScene().getWindow();
             loginStage.close();
