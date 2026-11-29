@@ -6,8 +6,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -26,10 +24,11 @@ public class EventListCell extends ListCell<Event> {
     private final VBox content = new VBox(2.0, header, valuePreview);
 
     public EventListCell() {
-        header.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, Font.getDefault().getSize()));
+        getStyleClass().add("event-cell");
+        header.getStyleClass().add("event-header");
+        valuePreview.getStyleClass().add("event-value");
         header.setTextOverrun(OverrunStyle.ELLIPSIS);
         valuePreview.setTextOverrun(OverrunStyle.ELLIPSIS);
-        valuePreview.setOpacity(0.8);
         content.setPadding(new Insets(2.0, 0.0, 2.0, 0.0));
         // The cell takes the width of the list, so the labels are truncated instead of scrolling.
         content.setMinWidth(0.0);

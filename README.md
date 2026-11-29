@@ -1,2 +1,84 @@
 # Torchlight
+
 A desktop tool to visualize Kafka topics content.
+
+![Reading a topic](docs/images/reading.png)
+
+## Features
+
+- **Connection profiles**: save your clusters and connect without authentication, with SASL/PLAIN or
+  SASL/SCRAM (over TLS or not), or with TLS only. Secrets are never written to disk: they are typed on each
+  connection.
+- **Topic list**: a sortable table of the topics, with their partitions and message counts, filtered as you type.
+- **Reading**: each topic is read in its own tab, from its beginning, then continuously. Pause the reading to look
+  at the messages, change the filters during the pause, and resume where you left off.
+- **Decoding**: keys and values are decoded as String, JSON (pretty-printed), Integer, Long, Float or Double, as
+  written by the Kafka serializers.
+- **Filters**: show the messages from and until a given time: now, today, yesterday or a specific date, in your
+  time zone.
+- **Message detail**: metadata, key, value and headers (as text or hexadecimal) of the selected message, docked
+  beside the list, with buttons to copy the key and the value.
+- **Keyboard**: <kbd>Ctrl</kbd>+<kbd>F</kbd> to search a topic, <kbd>F5</kbd> to refresh the list,
+  <kbd>Enter</kbd> to read the selected topic or to open the selected message, <kbd>Ctrl</kbd>+<kbd>P</kbd> to pause
+  or resume the reading.
+- Light and dark themes, following the system.
+
+| Login | Topics |
+|---|---|
+| ![Login](docs/images/login.png) | ![Topics](docs/images/topics.png) |
+
+## Prerequisites
+
+- JDK 25
+- Maven 3.9 or later
+- Docker, to start a local broker or to run the Kafka tests (optional)
+
+## Run
+
+```shell
+mvn javafx:run
+```
+
+Profiles are saved in `~/.torchlight/login.json`, and logs are written to `~/.torchlight/logs`.
+
+## Local Kafka cluster
+
+`docker-compose.yml` starts a single-node broker on `localhost:9092`, with a Schema Registry on
+`localhost:8081`:
+
+```shell
+docker compose up -d
+```
+
+The topics are kept in the `broker-data` volume. `docker compose down -v` removes them.
+
+To produce a few messages to try Torchlight:
+
+```shell
+docker exec -i broker kafka-console-producer --bootstrap-server localhost:9092 --topic demo <<< 'Hello Torchlight'
+```
+
+## Build
+
+```shell
+mvn verify
+```
+
+runs the tests. The Kafka reading is tested against a broker started by Testcontainers: these tests are skipped
+when Docker is not available.
+
+### Self-contained application
+
+```shell
+mvn clean package -Ppackage
+```
+
+builds an application with its own Java runtime in `target/jpackage/dist/Torchlight`: run `bin/Torchlight`
+(`Torchlight.exe` on Windows). It only runs on the platform it was built on.
+
+Pushing a version tag, such as `v0.1.0`, builds the application for Linux and Windows and publishes it as a GitHub
+release.
+
+## License
+
+[Apache License 2.0](LICENSE)

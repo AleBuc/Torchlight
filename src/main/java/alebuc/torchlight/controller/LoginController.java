@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.configuration.AppConfiguration;
 import alebuc.torchlight.configuration.KafkaProperties;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
@@ -327,6 +328,7 @@ public class LoginController {
                 context.close();
             });
             stage.setScene(new Scene(root));
+            Theme.apply(stage);
             Stage loginStage = (Stage) connectButton.getScene().getWindow();
             loginStage.close();
             stage.show();
@@ -507,6 +509,7 @@ public class LoginController {
         Alert alert = new Alert(type, content, buttons);
         alert.setTitle("Torchlight");
         alert.setHeaderText(header);
+        Theme.apply(alert);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         Window owner = getWindow();
         if (owner != null) {

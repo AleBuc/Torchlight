@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
 import javafx.beans.binding.Bindings;
@@ -120,6 +121,7 @@ public class MainScreenController implements Initializable {
         Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
         alert.setTitle("Torchlight");
         alert.setHeaderText("Could not load the topic list");
+        Theme.apply(alert);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         if (refreshButton.getScene() != null && refreshButton.getScene().getWindow() != null) {
             alert.initOwner(refreshButton.getScene().getWindow());

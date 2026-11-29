@@ -1,0 +1,74 @@
+/*
+ * Common stylesheet of Torchlight, on top of Modena. Colors are set through Modena's looked-up colors,
+ * which dark.css overrides for the dark theme.
+ */
+.root {
+    -torchlight-accent: #2f6db5;
+    -torchlight-muted-text: derive(-fx-text-background-color, 35%);
+    -fx-accent: -torchlight-accent;
+    -fx-focus-color: -torchlight-accent;
+    -fx-faint-focus-color: rgba(47, 109, 181, 0.2);
+    -fx-selection-bar: derive(-torchlight-accent, 60%);
+    -fx-selection-bar-non-focused: derive(-torchlight-accent, 75%);
+    -fx-font-size: 13px;
+}
+
+.button:default {
+    -fx-base: -torchlight-accent;
+}
+
+/* Titles: the application name on the login screen, the topic of a reading tab */
+.title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.topic-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.section-title {
+    -fx-font-weight: bold;
+}
+
+/* Small caption above a figure, such as TOPICS and PARTITIONS */
+.caption {
+    -fx-font-size: 11px;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.figure {
+    -fx-font-size: 18px;
+}
+
+.reading-status {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+/* A message in the list: its header, then a preview of its value */
+.event-cell .event-header {
+    -fx-font-weight: bold;
+}
+
+.event-cell .event-value {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.event-cell:selected .event-header,
+.event-cell:selected .event-value {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
+.detail-metadata {
+    -fx-font-weight: bold;
+}
+
+.detail-value,
+.detail-headers {
+    -fx-font-family: monospace;
+}
+
+.table-view .number-cell {
+    -fx-alignment: center-right;
+}

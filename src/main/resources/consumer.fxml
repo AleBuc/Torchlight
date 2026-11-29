@@ -15,7 +15,6 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Font?>
 
 <BorderPane prefHeight="650.0" prefWidth="1200.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
     <!-- Compact header: the topic, the state of the reading and its button -->
@@ -24,13 +23,9 @@
             <padding>
                 <Insets bottom="6.0" left="10.0" right="10.0" top="6.0" />
             </padding>
-            <Label fx:id="topicName" minWidth="0.0" text="TopicName" textOverrun="CENTER_ELLIPSIS">
-                <font>
-                    <Font name="System Bold" size="16.0" />
-                </font>
-            </Label>
+            <Label fx:id="topicName" minWidth="0.0" styleClass="topic-title" text="TopicName" textOverrun="CENTER_ELLIPSIS" />
             <Region HBox.hgrow="ALWAYS" />
-            <Label fx:id="readingStatus" minWidth="-Infinity" text="Not reading" />
+            <Label fx:id="readingStatus" minWidth="-Infinity" styleClass="reading-status" text="Not reading" />
             <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume">
                 <tooltip>
                     <Tooltip text="Start, pause or resume the reading (Ctrl+P)" />

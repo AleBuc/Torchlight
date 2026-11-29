@@ -1,6 +1,7 @@
 package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.EventListCell;
+import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.consumer.ReadBatch;
@@ -489,6 +490,7 @@ public class ConsumerController {
         Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
         alert.setTitle("Torchlight");
         alert.setHeaderText("Could not read the topic " + topicName.getText());
+        Theme.apply(alert);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         if (consumeButton.getScene() != null) {
             alert.initOwner(consumeButton.getScene().getWindow());

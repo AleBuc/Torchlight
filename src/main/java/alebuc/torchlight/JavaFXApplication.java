@@ -1,5 +1,6 @@
 package alebuc.torchlight;
 
+import alebuc.torchlight.component.Theme;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -25,6 +26,7 @@ public class JavaFXApplication extends Application {
         Scene scene = new Scene(root);
         stage.setTitle("Torchlight");
         stage.setScene(scene);
+        Theme.apply(stage);
         stage.show();
     }
 

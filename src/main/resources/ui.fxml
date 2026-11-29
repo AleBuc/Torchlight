@@ -13,7 +13,6 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Font?>
 
 <!-- Single window: the topic list in the first tab, then one tab per topic being read -->
 <TabPane fx:id="mainTabs" prefHeight="700.0" prefWidth="1200.0" tabClosingPolicy="ALL_TABS" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="alebuc.torchlight.controller.MainScreenController">
@@ -24,20 +23,12 @@
             </padding>
             <HBox alignment="CENTER_LEFT" spacing="16.0">
                 <VBox alignment="CENTER_LEFT">
-                    <Label text="TOPICS" />
-                    <Label fx:id="topicsCount" text="0">
-                        <font>
-                            <Font size="18.0" />
-                        </font>
-                    </Label>
+                    <Label styleClass="caption" text="TOPICS" />
+                    <Label fx:id="topicsCount" styleClass="figure" text="0" />
                 </VBox>
                 <VBox alignment="CENTER_LEFT">
-                    <Label text="PARTITIONS" />
-                    <Label fx:id="partitionsCount" text="0">
-                        <font>
-                            <Font size="18.0" />
-                        </font>
-                    </Label>
+                    <Label styleClass="caption" text="PARTITIONS" />
+                    <Label fx:id="partitionsCount" styleClass="figure" text="0" />
                 </VBox>
                 <Region HBox.hgrow="ALWAYS" />
                 <CheckBox fx:id="showHiddenTopicsCheckbox" text="Show _hidden topics" />
@@ -51,8 +42,8 @@
             <TableView fx:id="topicsTable" VBox.vgrow="ALWAYS">
                 <columns>
                     <TableColumn fx:id="nameColumn" prefWidth="330.0" style="-fx-alignment: CENTER-LEFT;" text="Name" />
-                    <TableColumn fx:id="partitionsColumn" prefWidth="90.0" style="-fx-alignment: CENTER-RIGHT;" text="Partitions" />
-                    <TableColumn fx:id="eventsColumn" prefWidth="110.0" style="-fx-alignment: CENTER-RIGHT;" text="Messages" />
+                    <TableColumn fx:id="partitionsColumn" prefWidth="90.0" styleClass="number-cell" text="Partitions" />
+                    <TableColumn fx:id="eventsColumn" prefWidth="110.0" styleClass="number-cell" text="Messages" />
                     <TableColumn fx:id="actionsColumn" minWidth="170.0" prefWidth="170.0" sortable="false" text="Actions" />
                 </columns>
                 <columnResizePolicy>
