@@ -1,5 +1,6 @@
 package alebuc.torchlight;
 
+import alebuc.torchlight.component.SettingsWindow;
 import alebuc.torchlight.component.Theme;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -21,6 +22,7 @@ public class JavaFXApplication extends Application {
 
     @Override
     public void start(Stage stage) throws IOException {
+        SettingsWindow.applySavedSettings();
         FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("login.fxml"));
         Parent root = loader.load();
         Scene scene = new Scene(root);

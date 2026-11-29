@@ -17,7 +17,7 @@
 <?import javafx.scene.layout.VBox?>
 
 <!-- Saved profiles on the left, the connection form on the right -->
-<BorderPane prefHeight="600.0" prefWidth="880.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="alebuc.torchlight.controller.LoginController">
+<BorderPane prefHeight="680.0" prefWidth="960.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="alebuc.torchlight.controller.LoginController">
     <left>
         <VBox prefWidth="260.0" spacing="8.0" styleClass="sidebar">
             <padding>
@@ -35,6 +35,7 @@
             </Label>
             <ListView fx:id="profileListView" styleClass="profile-list" VBox.vgrow="ALWAYS" />
             <Button fx:id="newProfileButton" maxWidth="Infinity" mnemonicParsing="false" onAction="#onNewProfileButtonAction" styleClass="nav-item" text="New profile" />
+            <Button fx:id="settingsButton" maxWidth="Infinity" mnemonicParsing="false" onAction="#showSettings" styleClass="nav-item" text="Settings" />
         </VBox>
     </left>
     <center>
@@ -43,44 +44,44 @@
                 <Insets bottom="24.0" left="40.0" right="40.0" top="28.0" />
             </padding>
             <VBox spacing="4.0">
-                <Label styleClass="page-title" text="Connect to a cluster" />
+                <Label styleClass="form-title" text="Connect to a cluster" />
                 <Label styleClass="muted" text="A profile keeps the host, port, authentication type and username." wrapText="true" />
             </VBox>
 
             <VBox fx:id="formPane" spacing="14.0">
-                <VBox spacing="4.0">
+                <VBox spacing="8.0">
                     <Label labelFor="$profileName" styleClass="field-label" text="Profile name" />
                     <TextField fx:id="profileName" promptText="Required to save, e.g. staging" />
                     <Label fx:id="profileNameError" managed="false" minHeight="-Infinity" styleClass="field-error" visible="false" wrapText="true" />
                 </VBox>
                 <HBox spacing="12.0">
-                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                    <VBox spacing="8.0" HBox.hgrow="ALWAYS">
                         <Label labelFor="$hostname" styleClass="field-label" text="Host" />
                         <TextField fx:id="hostname" promptText="localhost" />
                     </VBox>
-                    <VBox prefWidth="120.0" spacing="4.0">
+                    <VBox prefWidth="120.0" spacing="8.0">
                         <Label labelFor="$port" styleClass="field-label" text="Port" />
                         <TextField fx:id="port" promptText="9092" />
                     </VBox>
                 </HBox>
                 <Label fx:id="addressError" managed="false" minHeight="-Infinity" styleClass="field-error" visible="false" wrapText="true" />
-                <VBox spacing="4.0">
+                <VBox spacing="8.0">
                     <Label labelFor="$loginType" styleClass="field-label" text="Authentication" />
                     <ChoiceBox fx:id="loginType" maxWidth="Infinity" />
                 </VBox>
                 <HBox fx:id="credentialsRow" spacing="12.0">
-                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                    <VBox spacing="8.0" HBox.hgrow="ALWAYS">
                         <Label labelFor="$username" styleClass="field-label" text="Username" />
                         <TextField fx:id="username" />
                     </VBox>
-                    <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                    <VBox spacing="8.0" HBox.hgrow="ALWAYS">
                         <Label labelFor="$secret" styleClass="field-label" text="Password" />
                         <PasswordField fx:id="secret" promptText="Never saved: asked at each connection" />
                     </VBox>
                 </HBox>
                 <Label fx:id="credentialsError" managed="false" minHeight="-Infinity" styleClass="field-error" visible="false" wrapText="true" />
                 <CheckBox fx:id="tls" mnemonicParsing="false" text="Connect over TLS (SASL_SSL)" />
-                <VBox fx:id="truststoreField" spacing="4.0">
+                <VBox fx:id="truststoreField" spacing="8.0">
                     <Label labelFor="$truststorePath" styleClass="field-label" text="Truststore" />
                     <HBox spacing="6.0">
                         <TextField fx:id="truststorePath" promptText="Optional: PEM, PKCS12 or JKS file" HBox.hgrow="ALWAYS" />

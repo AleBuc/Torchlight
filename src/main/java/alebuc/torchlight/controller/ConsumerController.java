@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Dialogs;
 import alebuc.torchlight.component.EventListCell;
 import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.TimeSpinner;
@@ -26,6 +27,7 @@ import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
@@ -38,11 +40,13 @@ import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.TextAlignment;
 import javafx.scene.layout.VBox;
@@ -53,6 +57,8 @@ import javafx.util.Duration;
 import lombok.Setter;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 
 import java.io.IOException;
 import java.text.NumberFormat;
@@ -76,7 +82,15 @@ public class ConsumerController {
     @Setter
     private ListView<Event> eventListView;
 
+    /**
+     * The last messages retained by the filters, up to the chosen list size.
+     */
     private final ObservableList<Event> limitedList = FXCollections.observableArrayList();
+    /**
+     * The messages of {@link #limitedList} whose key or value contains the text of {@link #findField}: the rows
+     * of the list.
+     */
+    private final FilteredList<Event> shownList = new FilteredList<>(limitedList);
     /**
      * Number of messages read from the topic by the current reading.
      */
@@ -118,6 +132,29 @@ public class ConsumerController {
      */
     @FXML
     private Label readingHint;
+
+    /**
+     * Finds messages in the list, by a text of their key or value.
+     */
+    @FXML
+    private TextField findField;
+
+    @FXML
+    private VBox startFilter;
+    @FXML
+    private VBox endFilter;
+    /**
+     * Tells how to unlock the time filters, on their wrappers: a disabled control gets no mouse event.
+     */
+    private final Tooltip lockedFiltersTooltip = new Tooltip("Pause the reading to change the time filters.");
+
+    /**
+     * Why the reading stopped, above the messages it had read.
+     */
+    @FXML
+    private HBox failureBanner;
+    @FXML
+    private Label failureText;
 
     @FXML
     private Button consumeButton;
@@ -182,7 +219,7 @@ public class ConsumerController {
         FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("consumer.fxml"));
         loader.setController(this);
         content = loader.load();
-        eventListView.setItems(limitedList);
+        eventListView.setItems(shownList);
         eventListView.setCellFactory(_ -> new EventListCell());
         initDetail();
         init(topicName);
@@ -207,6 +244,8 @@ public class ConsumerController {
      */
     private void init(String topicName) {
         this.topicName.setText(topicName);
+        // A long name is shortened in the title: its tooltip gives it in full.
+        this.topicName.setTooltip(new Tooltip(topicName));
 
         this.keyTypeChoice.getItems().addAll(DataType.values());
         this.keyTypeChoice.setConverter(DataType.getStringConverter());
@@ -231,6 +270,13 @@ public class ConsumerController {
         showDateTime(EndChoice.DEFAULT.isShowDatePicker(), endDateChoice, endTimeChoice);
 
         bindFilters();
+        initFind();
+        // The reading button says at once what it will do with the changed filters.
+        for (javafx.beans.value.ObservableValue<?> setting : List.of(startChoice.valueProperty(),
+                startDateChoice.valueProperty(), startTimeChoice.valueProperty(), endChoice.valueProperty(),
+                endDateChoice.valueProperty(), endTimeChoice.valueProperty())) {
+            setting.addListener((_, _, _) -> updateResumeAction());
+        }
         keyTypeChoice.valueProperty().addListener((_, _, _) -> decodeAgain());
         valueTypeChoice.valueProperty().addListener((_, _, _) -> decodeAgain());
         prefillDateWhenSpecific(startChoice, startDateChoice);
@@ -267,13 +313,13 @@ public class ConsumerController {
      */
     private void bindCounters() {
         NumberFormat format = NumberFormat.getIntegerInstance();
-        NumberExpression shown = Bindings.size(limitedList);
+        NumberExpression shown = Bindings.size(shownList);
         countersLabel.textProperty().bind(Bindings.createStringBinding(
                 () -> "%s shown · %s matched · %s read".formatted(format.format(shown.longValue()),
                         format.format(retainedEventsCountValue.get()), format.format(totalEventsCountValue.get())),
                 shown, retainedEventsCountValue, totalEventsCountValue));
         countersLabel.setTooltip(new Tooltip("""
-                Shown: messages in the list, the last matched ones up to the "Keep" size.
+                Shown: messages in the list, the last matched ones up to the "Keep" size, containing the "Find" text.
                 Matched: messages read that match the filters.
                 Read: messages read from the topic since the reading started."""));
     }
@@ -311,6 +357,37 @@ public class ConsumerController {
                 keyEvent.consume();
             }
         });
+    }
+
+    /**
+     * Shows only the messages of the list whose key or value contains the text typed in "Find", whatever its case.
+     * Esc in the field clears it.
+     */
+    private void initFind() {
+        findField.setAccessibleText("Find in the list, by key or value");
+        findField.textProperty().addListener((_, _, text) -> {
+            shownList.setPredicate(StringUtils.isEmpty(text) ? null
+                    : event -> Strings.CI.contains(event.getKeyAsString(), text)
+                    || Strings.CI.contains(event.getValueAsString(), text));
+            updatePlaceholder();
+            if (followCheckBox.isSelected() && shownEvent.get() == null) {
+                scrollToNewest();
+            }
+        });
+        findField.addEventHandler(KeyEvent.KEY_PRESSED, keyEvent -> {
+            if (keyEvent.getCode() == KeyCode.ESCAPE && !findField.getText().isEmpty()) {
+                findField.clear();
+                keyEvent.consume();
+            }
+        });
+    }
+
+    /**
+     * Moves the focus to the "Find" field, for the Ctrl+F shortcut of the main window.
+     */
+    public void focusFind() {
+        findField.requestFocus();
+        findField.selectAll();
     }
 
     /**
@@ -407,12 +484,27 @@ public class ConsumerController {
     }
 
     /**
+     * During a pause, names what the reading button will do: "Resume" where the reading stopped, or "Read again"
+     * from the beginning of the topic when the time filters were changed.
+     */
+    private void updateResumeAction() {
+        boolean isPaused = reading != null && paused.get();
+        boolean willReadAgain = isPaused && filtersChanged();
+        if (isPaused) {
+            showConsumeAction(willReadAgain ? "Read again" : "Resume", willReadAgain ? Icons.REFRESH : Icons.PLAY);
+        }
+        readingHint.setText(willReadAgain
+                ? "Filters changed: \u201cRead again\u201d restarts from the beginning of the topic." : null);
+    }
+
+    /**
      * Starts reading the topic on {@link #consumerService}, controlled by a new {@link TopicReading}.
      * A failure is shown by {@link #onConsumptionFailed(Throwable)}.
      */
     private void startConsumption() {
         reading = new TopicReading();
         readingFailure = null;
+        showFailureBanner(false);
         // The messages are read again: the one in the detail belongs to the previous reading.
         eventListView.getSelectionModel().clearSelection();
         shownEvent.set(null);
@@ -420,7 +512,7 @@ public class ConsumerController {
         newMessagesButton.setVisible(false);
         readingSettings = currentSettings();
         paused.set(false);
-        eventListView.getItems().clear();
+        limitedList.clear();
         totalEventsCountValue.set(0L);
         retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
@@ -440,6 +532,9 @@ public class ConsumerController {
     }
 
     private void showConsumeAction(String text, Icons icon) {
+        if (text.equals(consumeButton.getText())) {
+            return;
+        }
         consumeButton.setText(text);
         consumeButton.setGraphic(icon.create(12));
     }
@@ -467,8 +562,7 @@ public class ConsumerController {
         readingStatus.getStyleClass().add(state);
         // The state is told by its words, the dot only repeats it.
         readingStatus.setAccessibleText("Reading state: " + readingStatus.getText());
-        boolean willReadAgain = reading != null && paused.get() && filtersChanged();
-        readingHint.setText(willReadAgain ? "Resume to read the topic again with the new filters." : null);
+        updateResumeAction();
         lastStatusCount = count;
         updatePlaceholder();
     }
@@ -482,7 +576,8 @@ public class ConsumerController {
         Runnable action = null;
         String actionText = null;
         if (readingFailure != null) {
-            text = ErrorMessages.reading(readingFailure).summary();
+            // The failure itself is explained above the list.
+            text = "No message was read before the reading stopped.";
             action = this::consumeButtonAction;
             actionText = "Retry";
         } else if (reading == null) {
@@ -493,6 +588,11 @@ public class ConsumerController {
             text = "%s messages read, none matches the filters.".formatted(format.format(totalEventsCountValue.get()));
             action = this::showWholeTopic;
             actionText = "Show the whole topic";
+        } else if (shownList.isEmpty() && !limitedList.isEmpty()) {
+            text = "None of the %s messages in the list contains \u201c%s\u201d.".formatted(
+                    format.format(limitedList.size()), findField.getText());
+            action = findField::clear;
+            actionText = "Clear the search";
         } else {
             text = null;
         }
@@ -639,9 +739,9 @@ public class ConsumerController {
      * rows is known.
      */
     private void scrollToNewest() {
-        if (!limitedList.isEmpty()) {
+        if (!shownList.isEmpty()) {
             eventListView.layout();
-            eventListView.scrollTo(limitedList.size() - 1);
+            eventListView.scrollTo(shownList.size() - 1);
         }
     }
 
@@ -684,17 +784,32 @@ public class ConsumerController {
     }
 
     /**
-     * Shows why the reading failed, and puts the window back in its stopped state.
+     * Shows why the reading failed, and puts the window back in its stopped state. The messages already read stay
+     * in the list: they are what the user was looking at when the cluster failed.
      */
     private void onConsumptionFailed(Throwable failure) {
         log.warn("Reading of topic {} failed", topicName.getText(), failure);
         reading = null;
         readingFailure = failure;
         paused.set(false);
-        limitedList.clear();
+        failureText.setText(ErrorMessages.reading(failure).summary()
+                + (limitedList.isEmpty() ? "" : " The messages already read stay in the list."));
+        showFailureBanner(true);
         updateStatus();
-        updatePlaceholder();
         showConsumeAction("Retry", Icons.REFRESH);
+    }
+
+    private void showFailureBanner(boolean visible) {
+        failureBanner.setVisible(visible);
+        failureBanner.setManaged(visible);
+    }
+
+    @FXML
+    void showFailureDetails() {
+        if (readingFailure != null) {
+            Dialogs.showTechnicalDetails(content.getScene() == null ? null : content.getScene().getWindow(),
+                    ErrorMessages.reading(readingFailure).details());
+        }
     }
 
     /**
@@ -706,6 +821,15 @@ public class ConsumerController {
                 endChoice, endDateChoice, endTimeChoice)) {
             filter.disableProperty().bind(consumerService.runningProperty().and(paused.not()));
         }
+        startChoice.disabledProperty().addListener((_, _, locked) -> {
+            for (Node wrapper : List.of(startFilter, endFilter)) {
+                if (locked) {
+                    Tooltip.install(wrapper, lockedFiltersTooltip);
+                } else {
+                    Tooltip.uninstall(wrapper, lockedFiltersTooltip);
+                }
+            }
+        });
     }
 
 }
