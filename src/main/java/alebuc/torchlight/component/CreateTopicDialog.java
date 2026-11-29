@@ -76,6 +76,12 @@ public final class CreateTopicDialog {
         title.getStyleClass().add("form-title");
 
         name.setPromptText("e.g. orders.v1");
+        name.setId("topicNameField");
+        partitions.setId("partitionsSpinner");
+        copies.setId("copiesSpinner");
+        error.setId("createTopicError");
+        create.setId("createTopicButton");
+        cancel.setId("cancelTopicButton");
         partitions.setEditable(true);
         partitions.setPrefWidth(130.0);
         copies.setEditable(true);

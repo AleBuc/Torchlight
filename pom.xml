@@ -22,6 +22,9 @@
         <junit.version>5.14.4</junit.version>
         <assertj.version>3.27.7</assertj.version>
         <testcontainers.version>1.21.4</testcontainers.version>
+        <testfx.version>4.0.18</testfx.version>
+        <monocle.version>21.0.2</monocle.version>
+        <jacoco.version>0.8.14</jacoco.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -119,6 +122,19 @@
             <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Drives the screens in the tests; Monocle renders them in memory, without a display -->
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>testfx-junit5</artifactId>
+            <version>${testfx.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testfx</groupId>
+            <artifactId>openjfx-monocle</artifactId>
+            <version>${monocle.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build>
         <finalName>torchlight</finalName>
@@ -156,6 +172,40 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
+                <configuration>
+                    <!-- Monocle replaces a package of JavaFX, which only the class path allows. -->
+                    <useModulePath>false</useModulePath>
+                    <!--
+                        @{argLine} is the JaCoCo agent. The screens are rendered in memory, so the tests need no
+                        display and open no window. The home directory is a scratch one: the screens save
+                        profiles, settings and preferences there, never in the home of who runs the tests.
+                    -->
+                    <argLine>@{argLine} --enable-native-access=ALL-UNNAMED -XX:+EnableDynamicAgentLoading
+                        -Dglass.platform=Monocle -Dmonocle.platform=Headless -Dprism.order=sw
+                        -Dtestfx.robot=glass -Dtestfx.headless=true -Djava.awt.headless=true
+                        -Duser.home=${project.build.directory}/test-home</argLine>
+                </configuration>
+            </plugin>
+            <!-- Test coverage: mvn verify writes the report in target/site/jacoco -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.openjfx</groupId>
