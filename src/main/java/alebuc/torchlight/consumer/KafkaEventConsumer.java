@@ -101,7 +101,7 @@ public class KafkaEventConsumer implements AutoCloseable {
                 List<Event> batch = new ArrayList<>(records.count());
                 for (ConsumerRecord<byte[], byte[]> consumerRecord : records) {
                     Event event = new Event(consumerRecord, keyType, valueType);
-                    if (matches(event, eventFilter)) {
+                    if (eventFilter.matches(event.getTimestamp())) {
                         batch.add(event);
                         log.debug("{}", event);
                     }
@@ -138,12 +138,6 @@ public class KafkaEventConsumer implements AutoCloseable {
         for (TopicPartition partition : records.partitions()) {
             consumer.seek(partition, records.records(partition).getFirst().offset());
         }
-    }
-
-    private static boolean matches(Event event, EventFilter eventFilter) {
-        boolean afterStart = (eventFilter.startInstant() == null) || !event.getTimestamp().isBefore(eventFilter.startInstant());
-        boolean beforeEnd = (eventFilter.endInstant() == null) || !event.getTimestamp().isAfter(eventFilter.endInstant());
-        return afterStart && beforeEnd;
     }
 
     /**

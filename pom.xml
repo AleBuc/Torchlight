@@ -132,17 +132,10 @@
                     <archive>
                         <index>true</index>
                         <manifest>
-                            <addClasspath>true</addClasspath>
-                            <classpathPrefix>lib/</classpathPrefix>
                             <mainClass>${mainClass}</mainClass>
                         </manifest>
                     </archive>
                 </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.2</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -179,4 +172,102 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!--
+            Self-contained application, with its own Java runtime: mvn clean package -Ppackage
+            jlink builds a reduced runtime from the JDK running Maven, then jpackage bundles it with the application
+            modules into target/jpackage/dist. The JavaFX jars hold native libraries, so the result only runs on the
+            platform it was built on: build it once per platform.
+            The type can be changed with -Djpackage.type (app-image by default, which needs no extra tool).
+        -->
+        <profile>
+            <id>package</id>
+            <properties>
+                <jpackage.type>app-image</jpackage.type>
+                <jpackage.directory>${project.build.directory}/jpackage</jpackage.directory>
+                <!-- JDK modules used by the application and its dependencies, as listed by the print-module-deps option of jdeps -->
+                <jlink.modules>java.base,java.compiler,java.desktop,java.instrument,java.management,java.naming,java.prefs,java.scripting,java.security.jgss,java.security.sasl,java.sql,jdk.jfr,jdk.unsupported,jdk.localedata,jdk.charsets,jdk.crypto.cryptoki,jdk.zipfs</jlink.modules>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.10.0</version>
+                        <executions>
+                            <execution>
+                                <id>copy-modules</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>runtime</includeScope>
+                                    <outputDirectory>${jpackage.directory}/mods</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.1</version>
+                        <executions>
+                            <execution>
+                                <id>jlink</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>jlink</executable>
+                                    <arguments>
+                                        <argument>--add-modules</argument>
+                                        <argument>${jlink.modules}</argument>
+                                        <argument>--strip-debug</argument>
+                                        <argument>--no-header-files</argument>
+                                        <argument>--no-man-pages</argument>
+                                        <argument>--compress</argument>
+                                        <argument>zip-9</argument>
+                                        <argument>--output</argument>
+                                        <argument>${jpackage.directory}/runtime</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>jpackage</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>jpackage</executable>
+                                    <arguments>
+                                        <argument>--type</argument>
+                                        <argument>${jpackage.type}</argument>
+                                        <argument>--name</argument>
+                                        <argument>Torchlight</argument>
+                                        <argument>--app-version</argument>
+                                        <argument>${project.version}</argument>
+                                        <argument>--description</argument>
+                                        <argument>A desktop tool to visualize Kafka topics content.</argument>
+                                        <argument>--module-path</argument>
+                                        <argument>${project.build.directory}/app${path.separator}${jpackage.directory}/mods</argument>
+                                        <argument>--module</argument>
+                                        <argument>alebuc.torchlight/${mainClass}</argument>
+                                        <argument>--runtime-image</argument>
+                                        <argument>${jpackage.directory}/runtime</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>--enable-native-access=javafx.graphics</argument>
+                                        <argument>--dest</argument>
+                                        <argument>${jpackage.directory}/dist</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

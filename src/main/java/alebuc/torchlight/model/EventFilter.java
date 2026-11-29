@@ -67,6 +67,19 @@ public record EventFilter(
     }
 
     /**
+     * Tells whether an event is in the time range of this filter. Both bounds are included; a {@code null} bound
+     * means no limit.
+     *
+     * @param timestamp timestamp of the event
+     * @return {@code true} if the event is retained by this filter
+     */
+    public boolean matches(Instant timestamp) {
+        boolean afterStart = startInstant == null || !timestamp.isBefore(startInstant);
+        boolean beforeEnd = endInstant == null || !timestamp.isAfter(endInstant);
+        return afterStart && beforeEnd;
+    }
+
+    /**
      * Computes the start {@link Instant} based on the provided parameters and {@link StartChoice}.
      *
      * @param choice           the {@link StartChoice} that determines the starting point for the {@link Instant}
