@@ -20,6 +20,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -28,7 +29,9 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
@@ -38,6 +41,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,6 +90,14 @@ public class LoginController {
     @FXML
     private PasswordField secret;
     @FXML
+    private CheckBox tls;
+    @FXML
+    private Label truststoreLabel;
+    @FXML
+    private HBox truststoreBox;
+    @FXML
+    private TextField truststorePath;
+    @FXML
     private ProgressIndicator connectionProgress;
     @FXML
     private Label connectionStatus;
@@ -111,6 +123,7 @@ public class LoginController {
             }
         });
         loginType.valueProperty().addListener((observable, oldValue, newValue) -> updateCredentialsFields(newValue));
+        tls.selectedProperty().addListener((observable, oldValue, newValue) -> updateCredentialsFields(loginType.getValue()));
         loginType.setValue(LoginType.DEFAULT);
         updateCredentialsFields(loginType.getValue());
 
@@ -196,6 +209,19 @@ public class LoginController {
         clearForm();
     }
 
+    @FXML
+    void onBrowseTruststoreAction(ActionEvent event) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Select the truststore");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Truststores", "*.pem", "*.crt", "*.cer", "*.p12", "*.pfx", "*.jks"),
+                new FileChooser.ExtensionFilter("All files", "*"));
+        File file = chooser.showOpenDialog(getWindow());
+        if (file != null) {
+            truststorePath.setText(file.getAbsolutePath());
+        }
+    }
+
     /**
      * Connects to the cluster described by the form, then replaces the login window by the main window.
      * Shared by "Connect" and "Save &amp; connect". The secret is only kept in memory.
@@ -205,8 +231,15 @@ public class LoginController {
      */
     private void connect() {
         String brokerUrl = getBrokerUrl();
-        KafkaProperties kafkaProperties =
-                new KafkaProperties(brokerUrl, loginType.getValue(), username.getText(), secret.getText());
+        LoginType type = Optional.ofNullable(loginType.getValue()).orElse(LoginType.DEFAULT);
+        KafkaProperties kafkaProperties = KafkaProperties.builder()
+                .brokerUrl(brokerUrl)
+                .loginType(type)
+                .username(type.isCredentials() ? username.getText() : null)
+                .secret(type.isCredentials() ? secret.getText() : null)
+                .tls(tls.isSelected())
+                .truststorePath(usesTls(type) ? StringUtils.trimToNull(truststorePath.getText()) : null)
+                .build();
         Task<AnnotationConfigApplicationContext> connection = new Task<>() {
             @Override
             protected AnnotationConfigApplicationContext call() {
@@ -307,8 +340,10 @@ public class LoginController {
             return Optional.empty();
         }
         LoginType type = Optional.ofNullable(loginType.getValue()).orElse(LoginType.DEFAULT);
-        String user = type == LoginType.CLIENT_CREDENTIALS ? StringUtils.trimToNull(username.getText()) : null;
-        return Optional.of(new Login(name, host, portNumber, type, user));
+        String user = type.isCredentials() ? StringUtils.trimToNull(username.getText()) : null;
+        boolean overTls = type.isSasl() && tls.isSelected();
+        String truststore = usesTls(type) ? StringUtils.trimToNull(truststorePath.getText()) : null;
+        return Optional.of(new Login(name, host, portNumber, type, user, overTls, truststore));
     }
 
     /**
@@ -366,6 +401,8 @@ public class LoginController {
         port.setText(login.port() > 0 ? String.valueOf(login.port()) : "");
         loginType.setValue(Optional.ofNullable(login.type()).orElse(LoginType.DEFAULT));
         username.setText(StringUtils.defaultString(login.username()));
+        tls.setSelected(login.tls());
+        truststorePath.setText(StringUtils.defaultString(login.truststorePath()));
         secret.clear();
     }
 
@@ -376,17 +413,30 @@ public class LoginController {
         port.clear();
         loginType.setValue(LoginType.DEFAULT);
         username.clear();
+        tls.setSelected(false);
+        truststorePath.clear();
         secret.clear();
     }
 
     private void updateCredentialsFields(LoginType type) {
-        boolean credentials = type == LoginType.CLIENT_CREDENTIALS;
-        for (Node node : List.of(usernameLabel, username, secretLabel, secret)) {
-            node.setVisible(credentials);
-            node.setManaged(credentials);
-        }
+        LoginType effectiveType = Optional.ofNullable(type).orElse(LoginType.DEFAULT);
+        boolean credentials = effectiveType.isCredentials();
+        show(credentials, usernameLabel, username, secretLabel, secret);
         username.setDisable(!credentials);
         secret.setDisable(!credentials);
+        show(effectiveType.isSasl(), tls);
+        show(usesTls(effectiveType), truststoreLabel, truststoreBox);
+    }
+
+    private boolean usesTls(LoginType type) {
+        return type == LoginType.SSL || (type.isSasl() && tls.isSelected());
+    }
+
+    private static void show(boolean visible, Node... nodes) {
+        for (Node node : nodes) {
+            node.setVisible(visible);
+            node.setManaged(visible);
+        }
     }
 
     private void showCorruptedFileAlert(CorruptedProfileFileException e) {

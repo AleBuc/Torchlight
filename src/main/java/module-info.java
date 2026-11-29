@@ -13,6 +13,7 @@ open module alebuc.torchlight {
     requires java.desktop;
     requires org.slf4j;
     requires tools.jackson.databind;
+    requires com.fasterxml.jackson.annotation;
     requires org.apache.commons.lang3;
     requires org.apache.commons.collections4;
 

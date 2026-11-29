@@ -6,6 +6,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -60,6 +61,8 @@ public class LoginProfileStore {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath();
         this.objectMapper = JsonMapper.builder()
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                // A profile with an unknown login type is read with the default type, instead of making the file unreadable.
+                .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE)
                 .enable(SerializationFeature.INDENT_OUTPUT)
                 .build();
         this.listType = objectMapper.getTypeFactory().constructCollectionType(List.class, Login.class);
