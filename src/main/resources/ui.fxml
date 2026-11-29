@@ -58,10 +58,17 @@
                     <padding>
                         <Insets bottom="20.0" left="24.0" right="24.0" top="18.0" />
                     </padding>
-                    <VBox spacing="4.0">
-                        <Label styleClass="page-title" text="Topics" />
-                        <Label fx:id="summaryLabel" styleClass="muted" text="0 topics · 0 partitions" />
-                    </VBox>
+                    <HBox alignment="CENTER_LEFT" spacing="16.0">
+                        <VBox spacing="4.0" HBox.hgrow="ALWAYS">
+                            <Label styleClass="page-title" text="Topics" />
+                            <Label fx:id="summaryLabel" styleClass="muted" text="0 topics · 0 partitions" />
+                        </VBox>
+                        <Button fx:id="newTopicButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#createTopic" text="New topic">
+                            <tooltip>
+                                <Tooltip text="Create a topic on this cluster (Ctrl+N)" />
+                            </tooltip>
+                        </Button>
+                    </HBox>
                     <HBox alignment="CENTER_LEFT" spacing="16.0">
                         <StackPane fx:id="searchBox" alignment="CENTER_RIGHT" maxWidth="340.0" prefWidth="340.0">
                             <TextField fx:id="topicSearchField" promptText="Search topic (Ctrl+F)" styleClass="search-input" />

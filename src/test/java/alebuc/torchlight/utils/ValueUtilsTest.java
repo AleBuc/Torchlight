@@ -68,4 +68,54 @@ class ValueUtilsTest {
         assertThat(ValueUtils.bytesToDisplay("AB".getBytes(java.nio.charset.StandardCharsets.UTF_8), true))
                 .isEqualTo("41 42");
     }
+
+    @Test
+    void jsonProblem_validDocument_isNull() {
+        assertThat(ValueUtils.jsonProblem("{\"a\": [1, 2.50, null]}")).isNull();
+    }
+
+    @Test
+    void jsonProblem_givesTheLineAndColumnOfTheProblem() {
+        ValueUtils.JsonProblem problem = ValueUtils.jsonProblem("{\n  \"id\": 313,\n  \"amount\": \n}");
+
+        assertThat(problem.line()).isEqualTo(4);
+        assertThat(problem.column()).isEqualTo(1);
+        assertThat(problem.message()).isNotBlank().doesNotContain("Source");
+        assertThat(problem.describe()).startsWith("Line 4, column 1: ");
+    }
+
+    @Test
+    void jsonProblem_unclosedDocument_staysWithinTheText() {
+        ValueUtils.JsonProblem problem = ValueUtils.jsonProblem("{\n  \"a\": 1");
+
+        assertThat(problem.line()).isBetween(1, 2);
+        assertThat(problem.message()).doesNotContain("REDACTED");
+    }
+
+    @Test
+    void jsonProblem_trailingTextOrBlank_isAProblem() {
+        assertThat(ValueUtils.jsonProblem("{} x")).isNotNull();
+        assertThat(ValueUtils.jsonProblem("  ")).isNotNull();
+    }
+
+    @Test
+    void prettyJson_indentsAndKeepsOrderAndNumbers() {
+        String pretty = ValueUtils.prettyJson("{\"b\":1.50,\"a\":[12345678901234567890,true]}");
+
+        assertThat(pretty.lines().count()).isGreaterThan(3);
+        assertThat(pretty.indexOf("\"b\"")).isLessThan(pretty.indexOf("\"a\""));
+        assertThat(pretty).contains("1.50", "12345678901234567890");
+        assertThat(ValueUtils.jsonProblem(pretty)).isNull();
+    }
+
+    @Test
+    void prettyJson_putsOneElementPerLineWithoutSpaceBeforeColons() {
+        assertThat(ValueUtils.prettyJson("{\"a\":[1,{\"b\":{}}],\"c\":[]}"))
+                .isEqualTo("{\n  \"a\": [\n    1,\n    {\n      \"b\": {}\n    }\n  ],\n  \"c\": []\n}");
+    }
+
+    @Test
+    void prettyJson_invalidDocument_fails() {
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(() -> ValueUtils.prettyJson("{a"));
+    }
 }

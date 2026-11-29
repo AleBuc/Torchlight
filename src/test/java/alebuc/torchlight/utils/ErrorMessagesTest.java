@@ -73,4 +73,37 @@ class ErrorMessagesTest {
 
         assertThat(message.summary()).contains("disk full");
     }
+
+    @Test
+    void topicCreation_existingTopic_namesIt() {
+        ErrorMessages.Message message = ErrorMessages.topicCreation(
+                new org.apache.kafka.common.errors.TopicExistsException("Topic 'orders' already exists."), "orders");
+
+        assertThat(message.summary()).contains("orders", "already exists").doesNotContain("Exception");
+        assertThat(message.details()).contains("TopicExistsException");
+    }
+
+    @Test
+    void topicCreation_tooManyCopies_saysToLowerThem() {
+        ErrorMessages.Message message = ErrorMessages.topicCreation(
+                new org.apache.kafka.common.errors.InvalidReplicationFactorException("Unable to replicate"), "orders");
+
+        assertThat(message.summary()).contains("fewer brokers");
+    }
+
+    @Test
+    void producing_timeout_warnsThatTheMessageMayNotBeWritten() {
+        ErrorMessages.Message message = ErrorMessages.producing(new TimeoutException("Expiring 1 record(s)"));
+
+        assertThat(message.cause()).isEqualTo(Cause.ADDRESS);
+        assertThat(message.summary()).contains("may not have been written");
+    }
+
+    @Test
+    void producing_tooLarge_saysSo() {
+        ErrorMessages.Message message = ErrorMessages.producing(
+                new org.apache.kafka.common.errors.RecordTooLargeException("too large"));
+
+        assertThat(message.summary()).contains("larger than the cluster accepts");
+    }
 }

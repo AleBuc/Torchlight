@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import alebuc.torchlight.component.JsonEditor?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- One message to write, then the messages already sent from this tab -->
+<VBox prefHeight="700.0" prefWidth="1200.0" spacing="14.0" styleClass="producing-view" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
+    <padding>
+        <Insets bottom="16.0" left="20.0" right="20.0" top="12.0" />
+    </padding>
+
+    <!-- Header: the topic written to, and a way to its reading -->
+    <HBox alignment="CENTER_LEFT" spacing="12.0">
+        <VBox minWidth="0.0" spacing="2.0" HBox.hgrow="ALWAYS">
+            <Label fx:id="topicName" minWidth="0.0" styleClass="form-title" text="TopicName" textOverrun="CENTER_ELLIPSIS" />
+            <Label fx:id="topicSummary" styleClass="muted" text="Send messages to this topic" />
+        </VBox>
+        <Button minWidth="-Infinity" mnemonicParsing="false" onAction="#openReading" text="Read this topic">
+            <tooltip>
+                <Tooltip text="Open the reading of this topic, to see the messages sent." />
+            </tooltip>
+        </Button>
+    </HBox>
+
+    <!-- Key, and the partition it goes to -->
+    <VBox spacing="8.0">
+        <HBox alignment="BOTTOM_LEFT" spacing="16.0">
+            <VBox spacing="8.0">
+                <Label labelFor="$keyTypeChoice" styleClass="field-label" text="Key type" />
+                <ChoiceBox fx:id="keyTypeChoice" prefWidth="120.0" />
+            </VBox>
+            <VBox spacing="8.0">
+                <Label labelFor="$partitionChoice" styleClass="field-label" text="Partition" />
+                <ChoiceBox fx:id="partitionChoice" prefWidth="180.0">
+                    <tooltip>
+                        <Tooltip text="By default Kafka chooses the partition from the key: the same key always goes to the same partition." />
+                    </tooltip>
+                </ChoiceBox>
+            </VBox>
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="formatKeyButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#formatKey" text="Format JSON">
+                <tooltip>
+                    <Tooltip text="Indent the JSON of the key, one property per line." />
+                </tooltip>
+            </Button>
+        </HBox>
+        <JsonEditor fx:id="keyEditor" minHeight="44.0" prefRowCount="4" promptText="Empty: message without key" />
+        <Label fx:id="keyProblemLabel" managed="false" minHeight="-Infinity" styleClass="field-error" visible="false" wrapText="true" />
+    </VBox>
+
+    <!-- Value -->
+    <VBox spacing="8.0">
+        <HBox alignment="BOTTOM_LEFT" spacing="16.0">
+            <VBox spacing="8.0">
+                <Label labelFor="$valueTypeChoice" styleClass="field-label" text="Value type" />
+                <ChoiceBox fx:id="valueTypeChoice" prefWidth="120.0" />
+            </VBox>
+            <Region HBox.hgrow="ALWAYS" />
+            <CheckBox fx:id="tombstoneCheckBox" minWidth="-Infinity" mnemonicParsing="false" text="No value (tombstone)">
+                <padding>
+                    <Insets bottom="9.0" />
+                </padding>
+                <tooltip>
+                    <Tooltip text="Send the key alone. On a compacted topic, it deletes the messages of this key." />
+                </tooltip>
+            </CheckBox>
+            <Button fx:id="formatValueButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#formatValue" text="Format JSON">
+                <tooltip>
+                    <Tooltip text="Indent the JSON of the value, one property per line." />
+                </tooltip>
+            </Button>
+        </HBox>
+        <JsonEditor fx:id="valueEditor" minHeight="66.0" prefRowCount="7" promptText="Value of the message" />
+        <Label fx:id="valueProblemLabel" managed="false" minHeight="-Infinity" styleClass="field-error" visible="false" wrapText="true" />
+    </VBox>
+
+    <!-- What is wrong with the message, or why it was not sent; then the action -->
+    <HBox alignment="CENTER_LEFT" spacing="12.0">
+        <HBox fx:id="errorBox" alignment="CENTER_LEFT" managed="false" minWidth="0.0" spacing="10.0" visible="false" HBox.hgrow="ALWAYS">
+            <Label fx:id="errorLabel" minHeight="-Infinity" minWidth="0.0" styleClass="field-error" wrapText="true" />
+            <Hyperlink fx:id="errorDetailsLink" minWidth="-Infinity" onAction="#showFailureDetails" text="Technical details" />
+        </HBox>
+        <Label fx:id="sendingLabel" managed="false" styleClass="muted" text="Sending…" visible="false" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="sendButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#send" styleClass="primary" text="Send">
+            <tooltip>
+                <Tooltip text="Send this message to the topic (Ctrl+Enter)" />
+            </tooltip>
+        </Button>
+    </HBox>
+
+    <!-- The messages sent from this tab, newest first -->
+    <VBox spacing="8.0" VBox.vgrow="ALWAYS">
+        <Label fx:id="sentTitle" styleClass="section-title" text="Sent from this tab" />
+        <ListView fx:id="sentListView" minHeight="80.0" prefHeight="120.0" styleClass="event-list" VBox.vgrow="ALWAYS" />
+    </VBox>
+</VBox>
