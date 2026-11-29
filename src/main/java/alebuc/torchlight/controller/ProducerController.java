@@ -2,6 +2,7 @@ package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.Dialogs;
 import alebuc.torchlight.component.Icons;
+import alebuc.torchlight.component.JsonEditor;
 import alebuc.torchlight.model.DataType;
 import alebuc.torchlight.model.Topic;
 import alebuc.torchlight.producer.KafkaEventProducer;
@@ -21,7 +22,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -66,7 +66,11 @@ public class ProducerController {
     @FXML
     private ChoiceBox<DataType> keyTypeChoice;
     @FXML
-    private TextField keyField;
+    private JsonEditor keyEditor;
+    @FXML
+    private Label keyProblemLabel;
+    @FXML
+    private Button formatKeyButton;
     @FXML
     private ChoiceBox<Integer> partitionChoice;
     @FXML
@@ -74,7 +78,11 @@ public class ProducerController {
     @FXML
     private CheckBox tombstoneCheckBox;
     @FXML
-    private TextArea valueArea;
+    private JsonEditor valueEditor;
+    @FXML
+    private Label valueProblemLabel;
+    @FXML
+    private Button formatValueButton;
     @FXML
     private HBox errorBox;
     @FXML
@@ -135,9 +143,13 @@ public class ProducerController {
             }
         });
         partitionChoice.setValue(ANY_PARTITION);
-        valueArea.disableProperty().bind(tombstoneCheckBox.selectedProperty());
+        valueEditor.getTextArea().disableProperty().bind(tombstoneCheckBox.selectedProperty());
         valueTypeChoice.disableProperty().bind(tombstoneCheckBox.selectedProperty());
-        valueArea.setAccessibleText("Value");
+        keyEditor.getTextArea().setAccessibleText("Key");
+        valueEditor.getTextArea().setAccessibleText("Value");
+        initJson(keyEditor, keyTypeChoice, keyProblemLabel, formatKeyButton);
+        initJson(valueEditor, valueTypeChoice, valueProblemLabel, formatValueButton);
+        formatValueButton.disableProperty().bind(tombstoneCheckBox.selectedProperty());
         sendButton.setGraphic(Icons.SEND.create(12));
 
         Label nothingSent = new Label("Nothing sent yet. Each message sent is listed here, with its partition and offset.");
@@ -155,16 +167,50 @@ public class ProducerController {
             }
         });
         // A message being corrected is no longer the one the error is about.
-        keyField.textProperty().addListener(_ -> showError(null, null));
-        valueArea.textProperty().addListener(_ -> showError(null, null));
+        keyEditor.getTextArea().textProperty().addListener(_ -> showError(null, null));
+        valueEditor.getTextArea().textProperty().addListener(_ -> showError(null, null));
+        keyTypeChoice.valueProperty().addListener(_ -> showError(null, null));
+        valueTypeChoice.valueProperty().addListener(_ -> showError(null, null));
         tombstoneCheckBox.selectedProperty().addListener(_ -> showError(null, null));
+    }
+
+    /**
+     * Checks an editor as JSON while its type is JSON: the problem is said under it, and "Format JSON" is shown.
+     */
+    private static void initJson(JsonEditor editor, ChoiceBox<DataType> type, Label problemLabel, Button format) {
+        editor.jsonProperty().bind(type.valueProperty().isEqualTo(DataType.JSON));
+        format.visibleProperty().bind(editor.jsonProperty());
+        format.managedProperty().bind(format.visibleProperty());
+        editor.problemProperty().addListener((_, _, problem) -> {
+            problemLabel.setText(problem == null ? null : problem.describe());
+            problemLabel.setVisible(problem != null);
+            problemLabel.setManaged(problem != null);
+        });
+    }
+
+    @FXML
+    void formatKey() {
+        format(keyEditor);
+    }
+
+    @FXML
+    void formatValue() {
+        format(valueEditor);
+    }
+
+    /**
+     * Indents the JSON of an editor. An invalid document is left as typed: its problem is shown under it.
+     */
+    private static void format(JsonEditor editor) {
+        editor.format();
+        editor.getTextArea().requestFocus();
     }
 
     /**
      * Puts the cursor in the value, where a message starts.
      */
     public void focusValue() {
-        valueArea.requestFocus();
+        valueEditor.getTextArea().requestFocus();
     }
 
     @FXML
@@ -184,25 +230,36 @@ public class ProducerController {
      */
     @FXML
     void send() {
-        String keyText = StringUtils.isEmpty(keyField.getText()) ? null : keyField.getText();
+        TextArea keyArea = keyEditor.getTextArea();
+        TextArea valueArea = valueEditor.getTextArea();
+        String keyText = StringUtils.isEmpty(keyArea.getText()) ? null : keyArea.getText();
         String valueText = tombstoneCheckBox.isSelected() ? null : StringUtils.defaultString(valueArea.getText());
+        // The problem of a JSON document is already said under its editor, with its line underlined.
+        if (keyEditor.lint() != null) {
+            keyArea.requestFocus();
+            return;
+        }
+        if (valueEditor.lint() != null) {
+            valueArea.requestFocus();
+            return;
+        }
         byte[] key;
         byte[] value;
         try {
             key = keyTypeChoice.getValue().encode(keyText);
         } catch (IllegalArgumentException e) {
             showError("Key: " + e.getMessage(), null);
-            keyField.requestFocus();
+            keyArea.requestFocus();
             return;
         }
         if (valueText != null && valueText.isBlank() && valueTypeChoice.getValue() != DataType.STRING) {
-            showError("Type a value, or check “No value (tombstone)”.", null);
+            showError("Type a value, or check \u201cNo value (tombstone)\u201d.", null);
             valueArea.requestFocus();
             return;
         }
         if (valueText == null && key == null) {
             showError("A tombstone needs a key: it tells which messages to delete.", null);
-            keyField.requestFocus();
+            keyArea.requestFocus();
             return;
         }
         try {
@@ -284,7 +341,7 @@ public class ProducerController {
             }
             where.setText("%s · partition %d · offset %s".formatted(TIME.format(sent.where().timestamp()),
                     sent.where().partition(), NumberFormat.getIntegerInstance().format(sent.where().offset())));
-            key.setText(sent.key() == null ? "No key" : sent.key());
+            key.setText(sent.key() == null ? "No key" : StringUtils.abbreviate(sent.key().replaceAll("\\s+", " "), 120));
             key.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("no-key"), sent.key() == null);
             value.setText(sent.value() == null ? "No value (tombstone)" : StringUtils.abbreviate(sent.value().replaceAll("\\s+", " "), 300));
             setGraphic(box);
