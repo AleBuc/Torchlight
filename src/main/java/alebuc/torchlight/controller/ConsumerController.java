@@ -10,7 +10,6 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
-import alebuc.torchlight.utils.ConsumerUtils;
 import javafx.animation.Animation;
 import javafx.application.Platform;
 import javafx.animation.KeyFrame;
@@ -18,6 +17,8 @@ import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.NumberExpression;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.LongProperty;
 import javafx.beans.property.SimpleLongProperty;
@@ -28,7 +29,6 @@ import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -37,25 +37,25 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Region;
-import javafx.stage.Stage;
+import javafx.scene.layout.StackPane;
 import javafx.util.Duration;
 import lombok.Setter;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
-import java.net.URL;
 import java.text.NumberFormat;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-
-import static alebuc.torchlight.utils.ConsumerUtils.createEventDetailController;
 
 @Slf4j
 public class ConsumerController {
@@ -118,6 +118,15 @@ public class ConsumerController {
     private Label readingStatus;
 
     @FXML
+    private SplitPane listSplitPane;
+
+    private EventDetailController detailController;
+    /**
+     * The message shown in the detail, {@code null} until one is selected.
+     */
+    private final ObjectProperty<Event> shownEvent = new SimpleObjectProperty<>();
+
+    @FXML
     private ChoiceBox<Integer> listSizeChoice;
 
     @FXML
@@ -137,47 +146,38 @@ public class ConsumerController {
     private long lastStatusCount;
 
     /**
-     * Constructor for the ConsumerController class, responsible for initializing a consumer
-     * interface for a specified Kafka topic. This method sets up the necessary UI components
-     * and behavior for consuming and displaying Kafka events in a JavaFX application.
+     * The content of the tab reading this topic.
+     */
+    @Getter
+    private final Node content;
+
+    /**
+     * Builds the reading view of a topic, to show in a tab of the main window.
      *
      * @param topicName the name of the Kafka topic to be consumed
      * @param consumer  the KafkaEventConsumer responsible for managing the consumption of events
+     * @throws IOException if the view cannot be loaded
      */
-    public ConsumerController(String topicName, KafkaEventConsumer consumer) {
+    public ConsumerController(String topicName, KafkaEventConsumer consumer) throws IOException {
         this.consumer = consumer;
+        FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("consumer.fxml"));
+        loader.setController(this);
+        content = loader.load();
+        eventListView.setItems(limitedList);
+        eventListView.setCellFactory(_ -> new EventListCell());
+        initDetail();
+        init(topicName);
+    }
 
-        URL resource = ConsumerUtils.class.getClassLoader().getResource("consumer.fxml");
-        FXMLLoader consumerW = new FXMLLoader(resource);
-        consumerW.setController(this);
-        Stage stage = new Stage();
-        try {
-            Scene scene = new Scene(consumerW.load());
-            eventListView.setItems(limitedList);
-            eventListView.setCellFactory(_ -> new EventListCell());
-            eventListView.setOnMouseClicked(mouseEvent -> {
-                if (mouseEvent.getClickCount() == 2) {
-                    Event event = eventListView.getSelectionModel().getSelectedItem();
-                    createEventDetailController(event);
-                }
-            });
-
-            stage.setScene(scene);
-            stage.setTitle("Consume " + topicName);
-            this.init(topicName);
-
-        } catch (IOException e) {
-            log.error("Error during event detail creation.", e);
+    /**
+     * Stops the reading for good and closes its consumer, when the tab or the main window is closed.
+     */
+    public void close() {
+        statusTimeline.stop();
+        if (reading != null) {
+            reading.stop();
         }
-
-        // The consumer stays open, paused or not, until the window is closed.
-        stage.setOnHiding(_ -> {
-            statusTimeline.stop();
-            if (reading != null) {
-                reading.stop();
-            }
-        });
-        stage.show();
+        consumerService.cancel();
     }
 
     /**
@@ -243,6 +243,38 @@ public class ConsumerController {
     }
 
     /**
+     * Docks the detail of the selected message beside the list. A click or the arrow keys select a message,
+     * Enter moves the focus to its value.
+     */
+    private void initDetail() throws IOException {
+        FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("eventDetail.fxml"));
+        detailController = new EventDetailController();
+        loader.setController(detailController);
+        Node detail = loader.load();
+        Label placeholder = new Label("Select a message to see its detail.");
+        StackPane detailPane = new StackPane(placeholder, detail);
+        detail.visibleProperty().bind(Bindings.isNotNull(shownEvent));
+        placeholder.visibleProperty().bind(Bindings.isNull(shownEvent));
+        detailPane.setMinWidth(0.0);
+        listSplitPane.getItems().add(detailPane);
+        listSplitPane.setDividerPositions(0.55);
+
+        // A message removed from the list stays shown until another one is selected.
+        eventListView.getSelectionModel().selectedItemProperty().addListener((_, _, event) -> {
+            if (event != null) {
+                shownEvent.set(event);
+                detailController.showEvent(event);
+            }
+        });
+        eventListView.setOnKeyPressed(keyEvent -> {
+            if (keyEvent.getCode() == KeyCode.ENTER && shownEvent.get() != null) {
+                detailController.focusValue();
+                keyEvent.consume();
+            }
+        });
+    }
+
+    /**
      * Shows or hides date and time pickers. Hidden pickers are not managed, so they leave no gap.
      */
     private static void showDateTime(boolean visible, Node... pickers) {
@@ -260,7 +292,7 @@ public class ConsumerController {
      * changed during a pause: the topic is then read again from its beginning with the new filters on resume.
      */
     @FXML
-    void consumeButtonAction() {
+    public void consumeButtonAction() {
         if (reading == null) {
             startConsumption();
         } else if (paused.get()) {
@@ -458,7 +490,9 @@ public class ConsumerController {
         alert.setTitle("Torchlight");
         alert.setHeaderText("Could not read the topic " + topicName.getText());
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        alert.initOwner(consumeButton.getScene().getWindow());
+        if (consumeButton.getScene() != null) {
+            alert.initOwner(consumeButton.getScene().getWindow());
+        }
         alert.show();
     }
 

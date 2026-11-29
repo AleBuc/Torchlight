@@ -9,6 +9,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
@@ -16,7 +17,7 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
-<BorderPane prefHeight="600.0" prefWidth="900.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
+<BorderPane prefHeight="650.0" prefWidth="1200.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
     <!-- Compact header: the topic, the state of the reading and its button -->
     <top>
         <HBox alignment="CENTER_LEFT" spacing="12.0">
@@ -30,12 +31,19 @@
             </Label>
             <Region HBox.hgrow="ALWAYS" />
             <Label fx:id="readingStatus" minWidth="-Infinity" text="Not reading" />
-            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume" />
+            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume">
+                <tooltip>
+                    <Tooltip text="Start, pause or resume the reading (Ctrl+P)" />
+                </tooltip>
+            </Button>
         </HBox>
     </top>
 
+    <!-- The list, with the detail of the selected message docked beside it -->
     <center>
-        <ListView fx:id="eventListView" />
+        <SplitPane fx:id="listSplitPane">
+            <ListView fx:id="eventListView" minWidth="0.0" />
+        </SplitPane>
     </center>
 
     <!-- Filters and display settings -->

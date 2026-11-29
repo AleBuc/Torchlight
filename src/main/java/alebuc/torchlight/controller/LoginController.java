@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.prefs.Preferences;
 
 /**
  * Controller of the login screen: lets the user connect to a Kafka cluster, and manage saved
@@ -56,6 +57,14 @@ public class LoginController {
 
     private static final int MIN_PORT = 1;
     private static final int MAX_PORT = 65535;
+    private static final String DEFAULT_HOST = "localhost";
+    private static final String DEFAULT_PORT = "9092";
+    private static final String LAST_PROFILE_KEY = "lastProfile";
+
+    /**
+     * Remembers the last profile used to connect, to preselect it on the next start.
+     */
+    private final Preferences preferences = Preferences.userNodeForPackage(LoginController.class);
 
     private final LoginProfileStore profileStore = LoginProfileStore.defaultStore();
     /**
@@ -153,6 +162,26 @@ public class LoginController {
         }
 
         loadProfiles();
+        selectLastProfile();
+    }
+
+    /**
+     * Preselects the last profile used to connect, or fills the form with a local cluster if there is none.
+     */
+    private void selectLastProfile() {
+        String lastProfile = preferences.get(LAST_PROFILE_KEY, null);
+        profileListView.getItems().stream()
+                .filter(profile -> profile.name().equals(lastProfile))
+                .findFirst()
+                .ifPresentOrElse(profile -> {
+                    profileListView.getSelectionModel().select(profile);
+                    profileListView.scrollTo(profile);
+                }, this::fillDefaults);
+    }
+
+    private void fillDefaults() {
+        hostname.setText(DEFAULT_HOST);
+        port.setText(DEFAULT_PORT);
     }
 
     @FXML
@@ -207,6 +236,7 @@ public class LoginController {
         }
         loadProfiles();
         clearForm();
+        fillDefaults();
     }
 
     @FXML
@@ -246,7 +276,11 @@ public class LoginController {
                 return startContext(kafkaProperties);
             }
         };
-        connection.setOnSucceeded(event -> openMainWindow(connection.getValue(), brokerUrl));
+        String profile = StringUtils.trimToNull(profileName.getText());
+        connection.setOnSucceeded(event -> {
+            rememberProfile(profile);
+            openMainWindow(connection.getValue(), brokerUrl);
+        });
         connection.setOnFailed(event -> onConnectionFailed(brokerUrl, connection.getException()));
         connectionStatus.setText("Connecting" + describeTarget(brokerUrl) + "…");
         connecting.set(true);
@@ -287,6 +321,11 @@ public class LoginController {
             Stage stage = new Stage();
             // Reminds which cluster the window is connected to.
             stage.setTitle("Torchlight — " + brokerUrl);
+            // Closing the main window stops every reading, and disconnects from the cluster.
+            stage.setOnHidden(_ -> {
+                context.getBean(MainScreenController.class).closeAllReadings();
+                context.close();
+            });
             stage.setScene(new Scene(root));
             Stage loginStage = (Stage) connectButton.getScene().getWindow();
             loginStage.close();
@@ -294,6 +333,16 @@ public class LoginController {
         } catch (IOException | RuntimeException e) {
             context.close();
             onConnectionFailed(brokerUrl, e);
+        }
+    }
+
+    /**
+     * Remembers the profile used to connect, if it is a saved one.
+     */
+    private void rememberProfile(String name) {
+        boolean saved = name != null && profileListView.getItems().stream().anyMatch(p -> p.name().equals(name));
+        if (saved) {
+            preferences.put(LAST_PROFILE_KEY, name);
         }
     }
 

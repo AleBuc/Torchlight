@@ -58,10 +58,10 @@
                 <TextField fx:id="profileName" promptText="Required to save" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
                 <Label minWidth="-Infinity" text="Host:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
-                <TextField fx:id="hostname" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                <TextField fx:id="hostname" promptText="localhost" GridPane.columnIndex="1" GridPane.rowIndex="1" />
 
                 <Label minWidth="-Infinity" text="Port:" GridPane.columnIndex="0" GridPane.rowIndex="2" />
-                <TextField fx:id="port" maxWidth="100.0" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                <TextField fx:id="port" maxWidth="100.0" promptText="9092" GridPane.columnIndex="1" GridPane.rowIndex="2" />
 
                 <Label minWidth="-Infinity" text="Login type:" GridPane.columnIndex="0" GridPane.rowIndex="3" />
                 <ChoiceBox fx:id="loginType" prefWidth="200.0" GridPane.columnIndex="1" GridPane.rowIndex="3" />

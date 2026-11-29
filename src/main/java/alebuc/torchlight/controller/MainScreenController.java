@@ -13,17 +13,23 @@ import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -32,8 +38,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
+import java.io.IOException;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
 
 @Slf4j
@@ -78,6 +87,14 @@ public class MainScreenController implements Initializable {
 
     @FXML
     private TextField topicSearchField;
+
+    @FXML
+    private TabPane mainTabs;
+
+    /**
+     * The open reading tabs, by topic name: a topic is read in one tab at most.
+     */
+    private final Map<String, Tab> readingTabs = new HashMap<>();
 
     /**
      * Loads the topic list on a background thread, since it waits for the cluster: the window stays responsive
@@ -136,7 +153,40 @@ public class MainScreenController implements Initializable {
                 () -> topic -> isShownTopic(topic) && Strings.CI.contains(topic.getName(), topicSearchField.getText()),
                 topicSearchField.textProperty(), showHiddenTopicsCheckbox.selectedProperty()));
         showHiddenTopicsCheckbox.selectedProperty().addListener((_, _, _) -> updateCounts());
+        mainTabs.sceneProperty().addListener((_, _, scene) -> {
+            if (scene != null) {
+                addShortcuts(scene);
+            }
+        });
         refreshTopicList(null);
+    }
+
+    /**
+     * Keyboard shortcuts of the main window:
+     * <ul>
+     *     <li>Ctrl+F (⌘F on macOS): search a topic,</li>
+     *     <li>F5 or Ctrl+R: refresh the topic list,</li>
+     *     <li>Ctrl+P: start, pause or resume the reading of the current tab.</li>
+     * </ul>
+     */
+    private void addShortcuts(Scene scene) {
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), () -> {
+            mainTabs.getSelectionModel().selectFirst();
+            topicSearchField.requestFocus();
+            topicSearchField.selectAll();
+        });
+        Runnable refresh = () -> {
+            if (!refreshButton.isDisabled()) {
+                refreshTopicList(null);
+            }
+        };
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), refresh);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), refresh);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.P, KeyCombination.SHORTCUT_DOWN), () -> {
+            if (mainTabs.getSelectionModel().getSelectedItem().getUserData() instanceof ConsumerController reading) {
+                reading.consumeButtonAction();
+            }
+        });
     }
 
     private void initTable() {
@@ -151,6 +201,13 @@ public class MainScreenController implements Initializable {
         topicsTable.setItems(sortedTopics);
         topicsTable.getSortOrder().add(nameColumn);
         topicsTable.setPlaceholder(new Label("No topic"));
+        topicsTable.setOnKeyPressed(keyEvent -> {
+            Topic selected = topicsTable.getSelectionModel().getSelectedItem();
+            if (keyEvent.getCode() == KeyCode.ENTER && selected != null) {
+                consumeTopic(selected);
+                keyEvent.consume();
+            }
+        });
         topicsTable.setRowFactory(_ -> {
             TableRow<Topic> row = new TableRow<>();
             row.setOnMouseClicked(mouseEvent -> {
@@ -162,8 +219,42 @@ public class MainScreenController implements Initializable {
         });
     }
 
+    /**
+     * Opens a tab reading the topic, or brings back the tab that already reads it.
+     */
     private void consumeTopic(Topic topic) {
-        new ConsumerController(topic.getName(), consumer);
+        Tab existing = readingTabs.get(topic.getName());
+        if (existing != null) {
+            mainTabs.getSelectionModel().select(existing);
+            return;
+        }
+        ConsumerController controller;
+        try {
+            controller = new ConsumerController(topic.getName(), consumer);
+        } catch (IOException e) {
+            log.error("Could not open the reading of topic {}", topic.getName(), e);
+            return;
+        }
+        Tab tab = new Tab(topic.getName(), controller.getContent());
+        tab.setTooltip(new Tooltip(topic.getName()));
+        tab.setOnClosed(_ -> {
+            controller.close();
+            readingTabs.remove(topic.getName());
+        });
+        tab.setUserData(controller);
+        readingTabs.put(topic.getName(), tab);
+        mainTabs.getTabs().add(tab);
+        mainTabs.getSelectionModel().select(tab);
+    }
+
+    /**
+     * Stops all the readings, when the main window is closed.
+     */
+    public void closeAllReadings() {
+        for (Tab tab : List.copyOf(readingTabs.values())) {
+            ((ConsumerController) tab.getUserData()).close();
+        }
+        readingTabs.clear();
     }
 
     /**
