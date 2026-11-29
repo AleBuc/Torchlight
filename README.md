@@ -64,8 +64,12 @@ docker exec -i broker kafka-console-producer --bootstrap-server localhost:9092 -
 mvn verify
 ```
 
-runs the tests. The Kafka reading is tested against a broker started by Testcontainers: these tests are skipped
-when Docker is not available.
+runs the tests and measures their coverage: the report is written in `target/site/jacoco/index.html`.
+
+- The Kafka reading and writing are tested against a broker started by Testcontainers: these tests are skipped when
+  Docker is not available.
+- The screens are driven by TestFX and rendered in memory by Monocle: the tests open no window and need no display.
+  They save profiles and settings in `target/test-home`, never in your home directory.
 
 ### Self-contained application
 

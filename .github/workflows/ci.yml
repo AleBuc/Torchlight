@@ -32,6 +32,29 @@ jobs:
       - name: Build and test
         run: mvn --batch-mode --no-transfer-progress verify
 
+      # The coverage of each package, on the page of the run.
+      - name: Summarize the test coverage
+        if: always() && hashFiles('target/site/jacoco/jacoco.csv') != ''
+        run: |
+          awk -F, 'NR > 1 {
+              package = $2; sub(/^alebuc\.torchlight\.?/, "", package); if (package == "") package = "(root)"
+              missed[package] += $8; covered[package] += $9; allMissed += $8; allCovered += $9
+              branchMissed += $6; branchCovered += $7
+            }
+            END {
+              printf "## Test coverage\n\n"
+              printf "**%.1f %% of the lines** (%d of %d) and %.1f %% of the branches.\n\n", 100 * allCovered / (allCovered + allMissed), allCovered, allCovered + allMissed, 100 * branchCovered / (branchCovered + branchMissed)
+              printf "| Package | Lines covered |\n|---|---:|\n"
+              for (package in covered) printf "| %s | %.1f %% |\n", package, 100 * covered[package] / (covered[package] + missed[package]) | "sort"
+            }' target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        if: always() && hashFiles('target/site/jacoco/index.html') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-report
+          path: target/site/jacoco/
+
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@v5
