@@ -16,8 +16,8 @@ import java.util.function.Function;
  * Enum Values:
  * - NO_LIMIT: Represents no specific end point. Does not show a date picker.
  * - NOW: Represents the current instant. Does not show a date picker.
- * - TODAY: Represents the start of the current day. Does not show a date picker.
- * - YESTERDAY: Represents the start of the previous day. Does not show a date picker.
+ * - TODAY: Represents the end of the current day (start of the next one), in the zone of the clock. Does not show a date picker.
+ * - YESTERDAY: Represents the end of the previous day (start of the current one), in the zone of the clock. Does not show a date picker.
  * - SPECIFIC_DATE: Provides the ability to specify a custom date. Displays a date picker.
  * <p>
  * The `DEFAULT` value is set to NO_LIMIT.
@@ -41,9 +41,9 @@ public enum EndChoice {
     private final boolean showDatePicker;
     private final Function<Clock, Instant> instant = clock -> switch (this) {
         case NOW -> clock.instant();
-        case TODAY -> clock.instant().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
-        case YESTERDAY ->
-                clock.instant().minus(1, java.time.temporal.ChronoUnit.DAYS).truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        // As an end bound, a day includes all of its events: the bound is the start of the next day.
+        case TODAY -> StartChoice.startOfDay(clock, 1);
+        case YESTERDAY -> StartChoice.startOfDay(clock, 0);
         case SPECIFIC_DATE, NO_LIMIT -> null;
     };
 

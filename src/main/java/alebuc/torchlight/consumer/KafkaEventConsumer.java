@@ -23,11 +23,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,10 +35,17 @@ import java.util.stream.Collectors;
 public class KafkaEventConsumer implements AutoCloseable {
 
 
-    private final KafkaConsumer<String, String> menuConsumer;
+    private final KafkaConsumer<byte[], byte[]> menuConsumer;
     private final KafkaProperties kafkaProperties;
     Map<String, Topic> topicByName;
-    private final Set<UUID> stageIdForConsumerStopping = new HashSet<>();
+    /**
+     * Readings to stop, filled from the JavaFX thread and read by the reading threads.
+     */
+    private final Set<UUID> stageIdForConsumerStopping = ConcurrentHashMap.newKeySet();
+    /**
+     * Consumers of the running readings, so that a stop request can interrupt a pending {@code poll()}.
+     */
+    private final Map<UUID, KafkaConsumer<byte[], byte[]>> runningConsumers = new ConcurrentHashMap<>();
 
     /**
      * Initializes the consumer and assign topic and partitions.
@@ -64,7 +71,7 @@ public class KafkaEventConsumer implements AutoCloseable {
      */
     public void processEvents(UUID stageId,
                               String topicName,
-                              List<Event<?, ?>> eventList,
+                              List<Event> eventList,
                               EventFilter eventFilter,
                               LongProperty totalEventsCount,
                               DataType keyType,
@@ -80,33 +87,43 @@ public class KafkaEventConsumer implements AutoCloseable {
             log.warn("No partition found for topic {}", topicName);
             return;
         }
-        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(kafkaProperties.getProperties())) {
+        try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(kafkaProperties.getProperties())) {
+            runningConsumers.put(stageId, consumer);
             consumer.assign(partitions);
             log.info("Start consumption of topic {}.", topicName);
             while (!stageIdForConsumerStopping.contains(stageId)) {
-                ConsumerRecords<String, String> records = consumer.poll(Duration.of(500, ChronoUnit.MILLIS));
-                for (ConsumerRecord<String, String> consumerRecord : records) {
-                    Platform.runLater(() -> {
-                        Event<?, ?> event = new Event<>(consumerRecord, keyType, valueType);
-                        totalEventsCount.set(totalEventsCount.get() + 1);
-                        boolean afterStart = (eventFilter.startInstant() == null) || !event.getTimestamp().isBefore(eventFilter.startInstant());
-                        boolean beforeEnd = (eventFilter.endInstant() == null) || !event.getTimestamp().isAfter(eventFilter.endInstant());
-
-                        if (afterStart && beforeEnd) {
-                            eventList.add(event);
-                            log.info(event.toString());
-                        }
-                    });
+                ConsumerRecords<byte[], byte[]> records = consumer.poll(Duration.of(500, ChronoUnit.MILLIS));
+                if (records.isEmpty()) {
+                    continue;
                 }
+                List<Event> batch = new ArrayList<>(records.count());
+                for (ConsumerRecord<byte[], byte[]> consumerRecord : records) {
+                    Event event = new Event(consumerRecord, keyType, valueType);
+                    if (matches(event, eventFilter)) {
+                        batch.add(event);
+                        log.debug("{}", event);
+                    }
+                }
+                int polledCount = records.count();
+                Platform.runLater(() -> {
+                    totalEventsCount.set(totalEventsCount.get() + polledCount);
+                    eventList.addAll(batch);
+                });
             }
-            consumer.wakeup();
-            consumer.unsubscribe();
         } catch (WakeupException _) {
-            log.info("Consumer waking up.");
+            log.info("Consumption of topic {} stopped.", topicName);
         } catch (Exception e) {
             log.error("Exception occurred: ", e);
+        } finally {
+            runningConsumers.remove(stageId);
+            stageIdForConsumerStopping.remove(stageId);
         }
-        stageIdForConsumerStopping.remove(stageId);
+    }
+
+    private static boolean matches(Event event, EventFilter eventFilter) {
+        boolean afterStart = (eventFilter.startInstant() == null) || !event.getTimestamp().isBefore(eventFilter.startInstant());
+        boolean beforeEnd = (eventFilter.endInstant() == null) || !event.getTimestamp().isAfter(eventFilter.endInstant());
+        return afterStart && beforeEnd;
     }
 
     /**
@@ -168,6 +185,11 @@ public class KafkaEventConsumer implements AutoCloseable {
      */
     public void stopTopicConsumption(UUID stageId) {
         stageIdForConsumerStopping.add(stageId);
+        KafkaConsumer<byte[], byte[]> consumer = runningConsumers.get(stageId);
+        if (consumer != null) {
+            // The only KafkaConsumer method that is safe to call from another thread.
+            consumer.wakeup();
+        }
     }
 
     /**

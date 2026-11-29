@@ -14,7 +14,7 @@ public record EventFilter(
         LocalDateTime startLocalDateTime,
         EndChoice endChoice,
         LocalDateTime endLocalDateTime,
-        ZoneId zoneId,
+        Clock clock,
         Instant startInstant,
         Instant endInstant
 ) {
@@ -27,7 +27,8 @@ public record EventFilter(
      * @param startLocalDateTime the specific local date-time used if the start choice is StartChoice.SPECIFIC_DATE; can be null if not relevant
      * @param endChoice          the choice describing the end of the event filter duration; if null, defaults to EndChoice.DEFAULT
      * @param endLocalDateTime   the specific local date-time used if the end choice is EndChoice.SPECIFIC_DATE; can be null if not relevant
-     * @param zoneId             the time-zone ID used to localize date-time calculations; defaults to the system's default time zone if null
+     * @param clock              the clock giving the current instant and the time zone used to localize date-time
+     *                           calculations; defaults to the system clock in the default time zone if null
      * @param startInstant       the exact start instant of the event filter duration; if null, it is computed based on startChoice
      * @param endInstant         the exact end instant of the event filter duration; if null, it is computed based on endChoice
      */
@@ -37,31 +38,30 @@ public record EventFilter(
             LocalDateTime startLocalDateTime,
             EndChoice endChoice,
             LocalDateTime endLocalDateTime,
-            ZoneId zoneId,
+            Clock clock,
             Instant startInstant,
             Instant endInstant
     ) {
         StartChoice effectiveStartChoice = (startChoice != null) ? startChoice : StartChoice.DEFAULT;
         EndChoice effectiveEndChoice = (endChoice != null) ? endChoice : EndChoice.DEFAULT;
-        ZoneId effectiveZoneId = (zoneId != null) ? zoneId : ZoneId.systemDefault();
-        LocalDateTime effectiveNow = LocalDateTime.now(effectiveZoneId);
-
-        Instant baseInstant = effectiveNow.atZone(effectiveZoneId).toInstant();
-        Clock clock = Clock.fixed(baseInstant, effectiveZoneId);
+        Clock effectiveClock = (clock != null) ? clock : Clock.systemDefaultZone();
+        // Every bound is computed from the same instant.
+        Clock fixedClock = Clock.fixed(effectiveClock.instant(), effectiveClock.getZone());
+        ZoneId effectiveZoneId = fixedClock.getZone();
 
         Instant computedStartInstant = (startInstant != null)
                 ? startInstant
-                : computeStartInstant(effectiveStartChoice, startLocalDateTime, clock, effectiveZoneId);
+                : computeStartInstant(effectiveStartChoice, startLocalDateTime, fixedClock, effectiveZoneId);
 
         Instant computedEndInstant = (endInstant != null)
                 ? endInstant
-                : computeEndInstant(effectiveEndChoice, endLocalDateTime, clock, effectiveZoneId);
+                : computeEndInstant(effectiveEndChoice, endLocalDateTime, fixedClock, effectiveZoneId);
 
         this.startChoice = effectiveStartChoice;
         this.startLocalDateTime = startLocalDateTime;
         this.endChoice = effectiveEndChoice;
         this.endLocalDateTime = endLocalDateTime;
-        this.zoneId = effectiveZoneId;
+        this.clock = fixedClock;
         this.startInstant = computedStartInstant;
         this.endInstant = computedEndInstant;
     }

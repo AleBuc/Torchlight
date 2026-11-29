@@ -45,4 +45,27 @@ class ValueUtilsTest {
     void isValidJson_invalidJson(String value) {
         assertThat(ValueUtils.isValidJson(value)).isFalse();
     }
+
+    @Test
+    void bytesToDisplay_null_isShownAsNull() {
+        assertThat(ValueUtils.bytesToDisplay(null, false)).isEqualTo("null");
+        assertThat(ValueUtils.bytesToDisplay(null, true)).isEqualTo("null");
+    }
+
+    @Test
+    void bytesToDisplay_utf8_isDecodedAsUtf8() {
+        assertThat(ValueUtils.bytesToDisplay("é€".getBytes(java.nio.charset.StandardCharsets.UTF_8), false))
+                .isEqualTo("é€");
+    }
+
+    @Test
+    void bytesToDisplay_invalidUtf8_fallsBackToHex() {
+        assertThat(ValueUtils.bytesToDisplay(new byte[]{(byte) 0xff, 0x00, 0x1a}, false)).isEqualTo("ff 00 1a");
+    }
+
+    @Test
+    void bytesToDisplay_hexRequested_isHex() {
+        assertThat(ValueUtils.bytesToDisplay("AB".getBytes(java.nio.charset.StandardCharsets.UTF_8), true))
+                .isEqualTo("41 42");
+    }
 }
