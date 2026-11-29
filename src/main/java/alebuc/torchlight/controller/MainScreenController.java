@@ -1,12 +1,21 @@
 package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.Theme;
+import java.text.NumberFormat;
+import org.apache.commons.lang3.StringUtils;
+import javafx.scene.Node;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.css.PseudoClass;
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.model.Topic;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
@@ -34,10 +43,10 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.Strings;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.net.URL;
@@ -49,6 +58,7 @@ import java.util.ResourceBundle;
 @Slf4j
 @RequiredArgsConstructor
 public class MainScreenController implements Initializable {
+    private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
     private final KafkaEventConsumer consumer;
     /**
      * All the topics of the cluster, as last loaded.
@@ -59,11 +69,26 @@ public class MainScreenController implements Initializable {
      */
     private final FilteredList<Topic> visibleTopics = new FilteredList<>(allTopics);
 
+    /**
+     * "6 topics · 18 partitions".
+     */
     @FXML
-    private Label topicsCount;
+    private Label summaryLabel;
 
     @FXML
-    private Label partitionsCount;
+    private Tab topicsTab;
+
+    @FXML
+    private Button topicsNavButton;
+
+    @FXML
+    private StackPane searchBox;
+
+    @FXML
+    private Label connectionName;
+
+    @FXML
+    private Label connectionAddress;
 
     @FXML
     private Button refreshButton;
@@ -118,9 +143,9 @@ public class MainScreenController implements Initializable {
 
     private void onLoadingFailed(Throwable failure) {
         log.warn("Could not load the topic list", failure);
-        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
+        Alert alert = new Alert(Alert.AlertType.ERROR, ErrorMessages.topicList(failure).summary(), ButtonType.OK);
         alert.setTitle("Torchlight");
-        alert.setHeaderText("Could not load the topic list");
+        alert.setHeaderText("The topic list could not be refreshed");
         Theme.apply(alert);
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         if (refreshButton.getScene() != null && refreshButton.getScene().getWindow() != null) {
@@ -139,8 +164,61 @@ public class MainScreenController implements Initializable {
      */
     private void updateCounts() {
         List<Topic> counted = allTopics.stream().filter(this::isShownTopic).toList();
-        topicsCount.setText(String.valueOf(counted.size()));
-        partitionsCount.setText(String.valueOf(counted.stream().mapToInt(Topic::getPartitionsCount).sum()));
+        int partitions = counted.stream().mapToInt(Topic::getPartitionsCount).sum();
+        String summary = "%s · %s".formatted(plural(counted.size(), "topic"), plural(partitions, "partition"));
+        if (StringUtils.isNotBlank(topicSearchField.getText())) {
+            summary += " · %s shown".formatted(NumberFormat.getIntegerInstance().format(visibleTopics.size()));
+        }
+        summaryLabel.setText(summary);
+    }
+
+    /**
+     * Says why the table is empty: no topic yet, or no topic matching the search, which can then be cleared.
+     */
+    private void initPlaceholder() {
+        Label message = new Label();
+        message.getStyleClass().add("muted");
+        Button clearSearch = new Button("Clear the search");
+        clearSearch.setOnAction(_ -> {
+            topicSearchField.clear();
+            topicSearchField.requestFocus();
+        });
+        clearSearch.visibleProperty().bind(topicSearchField.textProperty().isNotEmpty());
+        clearSearch.managedProperty().bind(clearSearch.visibleProperty());
+        message.textProperty().bind(Bindings.createStringBinding(() -> {
+            String search = topicSearchField.getText();
+            if (StringUtils.isNotEmpty(search)) {
+                return "No topic matches \u201c%s\u201d.".formatted(search);
+            }
+            return allTopics.isEmpty() ? "This cluster has no topic yet." : "Only internal topics: turn on \u201cShow internal topics\u201d.";
+        }, topicSearchField.textProperty(), allTopics));
+        VBox placeholder = new VBox(12.0, message, clearSearch);
+        placeholder.setAlignment(Pos.CENTER);
+        topicsTable.setPlaceholder(placeholder);
+    }
+
+    private static String plural(long count, String noun) {
+        return NumberFormat.getIntegerInstance().format(count) + " " + noun + (count == 1 ? "" : "s");
+    }
+
+    /**
+     * Shows the cluster this window is connected to, at the bottom of the sidebar.
+     *
+     * @param profileName name of the profile used to connect, {@code null} for an unsaved connection
+     * @param brokerUrl   address of the cluster
+     */
+    public void setConnection(String profileName, String brokerUrl) {
+        connectionName.setText(StringUtils.isBlank(profileName) ? "Unsaved connection" : profileName);
+        connectionAddress.setText(brokerUrl);
+        Tooltip tooltip = new Tooltip("Connected to " + brokerUrl);
+        connectionName.setTooltip(tooltip);
+        connectionAddress.setTooltip(tooltip);
+    }
+
+    @FXML
+    void showTopicsTab() {
+        mainTabs.getSelectionModel().select(topicsTab);
+        topicSearchField.requestFocus();
     }
 
     private boolean isShownTopic(Topic topic) {
@@ -150,11 +228,24 @@ public class MainScreenController implements Initializable {
     @Override
     public void initialize(URL url, ResourceBundle resourceBundle) {
         initTable();
+        refreshButton.setGraphic(Icons.REFRESH.create(18));
+        refreshButton.setAccessibleText("Refresh the topic list");
+        topicSearchField.setAccessibleText("Search topic");
+        Node magnifier = Icons.SEARCH.create(16);
+        magnifier.setMouseTransparent(true);
+        StackPane.setMargin(magnifier, new Insets(0, 10, 0, 0));
+        searchBox.getChildren().add(magnifier);
+        topicsNavButton.setGraphic(Icons.TOPICS.create(16));
+        // The navigation item is highlighted while the topic list is shown.
+        topicsTab.selectedProperty().addListener((_, _, selected) ->
+                topicsNavButton.pseudoClassStateChanged(ACTIVE, selected));
+        topicsNavButton.pseudoClassStateChanged(ACTIVE, true);
         // The list is filtered in place: neither typing nor refreshing rebuilds the rows, and the search text is kept.
         visibleTopics.predicateProperty().bind(Bindings.createObjectBinding(
                 () -> topic -> isShownTopic(topic) && Strings.CI.contains(topic.getName(), topicSearchField.getText()),
                 topicSearchField.textProperty(), showHiddenTopicsCheckbox.selectedProperty()));
         showHiddenTopicsCheckbox.selectedProperty().addListener((_, _, _) -> updateCounts());
+        visibleTopics.addListener((ListChangeListener<Topic>) _ -> updateCounts());
         mainTabs.sceneProperty().addListener((_, _, scene) -> {
             if (scene != null) {
                 addShortcuts(scene);
@@ -193,6 +284,26 @@ public class MainScreenController implements Initializable {
 
     private void initTable() {
         nameColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().getName()));
+        nameColumn.setCellFactory(_ -> {
+            TableCell<Topic, String> cell = new TableCell<>() {
+                @Override
+                protected void updateItem(String name, boolean empty) {
+                    super.updateItem(name, empty);
+                    setText(empty ? null : name);
+                }
+            };
+            cell.getStyleClass().add("topic-name");
+            return cell;
+        });
+        eventsColumn.setCellFactory(_ -> new TableCell<>() {
+            private final NumberFormat format = NumberFormat.getIntegerInstance();
+
+            @Override
+            protected void updateItem(Number count, boolean empty) {
+                super.updateItem(count, empty);
+                setText(empty || count == null ? null : format.format(count.longValue()));
+            }
+        });
         partitionsColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getPartitionsCount()));
         eventsColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue().getEventCount()));
         actionsColumn.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
@@ -202,7 +313,7 @@ public class MainScreenController implements Initializable {
         sortedTopics.comparatorProperty().bind(topicsTable.comparatorProperty());
         topicsTable.setItems(sortedTopics);
         topicsTable.getSortOrder().add(nameColumn);
-        topicsTable.setPlaceholder(new Label("No topic"));
+        initPlaceholder();
         topicsTable.setOnKeyPressed(keyEvent -> {
             Topic selected = topicsTable.getSelectionModel().getSelectedItem();
             if (keyEvent.getCode() == KeyCode.ENTER && selected != null) {
@@ -269,9 +380,10 @@ public class MainScreenController implements Initializable {
          * A disabled button gets no mouse event, so its tooltip is installed on this wrapper instead.
          */
         private final StackPane produceWrapper = new StackPane(produceButton);
-        private final HBox buttons = new HBox(6.0, consumeButton, produceWrapper);
+        private final HBox buttons = new HBox(8.0, consumeButton, produceWrapper);
 
         ActionsCell() {
+            buttons.setAlignment(Pos.CENTER_RIGHT);
             consumeButton.setMinWidth(Region.USE_PREF_SIZE);
             produceButton.setMinWidth(Region.USE_PREF_SIZE);
             produceButton.setDisable(true);

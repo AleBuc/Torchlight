@@ -1,6 +1,7 @@
 /* Dark theme, loaded after torchlight.css when the system uses a dark color scheme. */
 .root {
     -torchlight-accent: #4a8fdc;
+    -torchlight-primary-fill: #2f69ad;
     -fx-base: #33363b;
     -fx-background: #24262a;
     -fx-control-inner-background: #2b2d31;
@@ -9,8 +10,17 @@
     -fx-selection-bar: derive(-torchlight-accent, -35%);
     -fx-selection-bar-non-focused: derive(-torchlight-accent, -60%);
     -torchlight-muted-text: derive(-fx-text-background-color, -30%);
+    -torchlight-prompt-text: #9a9ea6;
+    -torchlight-border: derive(-fx-background, 30%);
+    -torchlight-border-subtle: derive(-fx-background, 16%);
+    -torchlight-selected-row: derive(-torchlight-accent, -68%);
+    -torchlight-hover-row: derive(-fx-control-inner-background, 6%);
+    -torchlight-code-background: #202226;
+    -torchlight-sidebar: derive(-fx-background, -12%);
+    -torchlight-danger: #f28b82;
+    -torchlight-live: #4cb860;
+    -torchlight-paused: #e0a33a;
+    -torchlight-idle: derive(-fx-text-background-color, -50%);
 }
 
-.text-input, .text-area .content {
-    -fx-prompt-text-fill: derive(-fx-control-inner-background, 45%);
-}
+

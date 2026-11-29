@@ -1,5 +1,6 @@
 package alebuc.torchlight.controller;
 
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.Theme;
 import alebuc.torchlight.configuration.AppConfiguration;
 import alebuc.torchlight.configuration.KafkaProperties;
@@ -8,12 +9,18 @@ import alebuc.torchlight.model.login.Login;
 import alebuc.torchlight.model.login.LoginType;
 import alebuc.torchlight.store.CorruptedProfileFileException;
 import alebuc.torchlight.store.LoginProfileStore;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.application.Platform;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.ButtonBar;
+import javafx.css.PseudoClass;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -26,10 +33,12 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.VBox;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
@@ -37,9 +46,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import java.io.File;
@@ -55,6 +62,8 @@ import java.util.prefs.Preferences;
  */
 @Slf4j
 public class LoginController {
+
+    private static final PseudoClass INVALID = PseudoClass.getPseudoClass("invalid");
 
     private static final int MIN_PORT = 1;
     private static final int MAX_PORT = 65535;
@@ -82,7 +91,7 @@ public class LoginController {
     @FXML
     private ListView<Login> profileListView;
     @FXML
-    private GridPane formPane;
+    private VBox formPane;
     @FXML
     private TextField profileName;
     @FXML
@@ -92,19 +101,15 @@ public class LoginController {
     @FXML
     private ChoiceBox<LoginType> loginType;
     @FXML
-    private Label usernameLabel;
+    private HBox credentialsRow;
     @FXML
     private TextField username;
-    @FXML
-    private Label secretLabel;
     @FXML
     private PasswordField secret;
     @FXML
     private CheckBox tls;
     @FXML
-    private Label truststoreLabel;
-    @FXML
-    private HBox truststoreBox;
+    private VBox truststoreField;
     @FXML
     private TextField truststorePath;
     @FXML
@@ -112,11 +117,39 @@ public class LoginController {
     @FXML
     private Label connectionStatus;
     @FXML
+    private Button newProfileButton;
+    @FXML
     private Button deleteProfileButton;
     @FXML
     private Button saveAndConnectButton;
     @FXML
     private Button connectButton;
+    @FXML
+    private Button cancelConnectionButton;
+    @FXML
+    private Label profileNameError;
+    @FXML
+    private Label addressError;
+    @FXML
+    private Label credentialsError;
+    @FXML
+    private Label tlsError;
+    @FXML
+    private HBox otherErrorBox;
+    @FXML
+    private Label otherError;
+    @FXML
+    private Hyperlink errorDetailsLink;
+
+    /**
+     * Technical details of the last connection failure, shown on demand.
+     */
+    private String errorDetails;
+
+    /**
+     * The connection attempt in progress, {@code null} if none.
+     */
+    private Task<AnnotationConfigApplicationContext> connection;
 
     @FXML
     public void initialize() {
@@ -137,14 +170,13 @@ public class LoginController {
         loginType.setValue(LoginType.DEFAULT);
         updateCredentialsFields(loginType.getValue());
 
-        profileListView.setPlaceholder(new Label("No saved profiles"));
-        profileListView.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(Login login, boolean empty) {
-                super.updateItem(login, empty);
-                setText(empty || login == null ? null : login.name());
-            }
-        });
+        Label noProfile = new Label("No saved profile yet.\nFill the form, then \"Save & connect\".");
+        noProfile.getStyleClass().add("muted");
+        noProfile.setWrapText(true);
+        profileListView.setPlaceholder(noProfile);
+        profileListView.setCellFactory(listView -> new ProfileCell());
+        newProfileButton.setGraphic(Icons.ADD.create(16));
+        newProfileButton.disableProperty().bind(connecting);
         profileListView.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldValue, newValue) -> {
                     if (newValue != null && !reloadingProfiles) {
@@ -155,15 +187,63 @@ public class LoginController {
                 profileListView.getSelectionModel().selectedItemProperty().isNull().or(connecting));
         profileListView.disableProperty().bind(connecting);
         formPane.disableProperty().bind(connecting);
-        saveAndConnectButton.disableProperty().bind(connecting);
+        // While connecting, Connect and Save & connect give way to Cancel.
+        for (Node node : List.of(saveAndConnectButton, connectButton)) {
+            node.visibleProperty().bind(connecting.not());
+            node.managedProperty().bind(connecting.not());
+        }
         connectButton.disableProperty().bind(connecting);
+        cancelConnectionButton.visibleProperty().bind(connecting);
+        cancelConnectionButton.managedProperty().bind(connecting);
         for (Node node : List.of(connectionProgress, connectionStatus)) {
             node.visibleProperty().bind(connecting);
             node.managedProperty().bind(connecting);
         }
 
+        // An error is about what was typed: it disappears as soon as the form changes.
+        for (TextField field : List.of(profileName, hostname, port, username, secret, truststorePath)) {
+            field.textProperty().addListener((_, _, _) -> clearErrors());
+        }
+        loginType.valueProperty().addListener((_, _, _) -> clearErrors());
+        tls.selectedProperty().addListener((_, _, _) -> clearErrors());
+
         loadProfiles();
         selectLastProfile();
+    }
+
+    /**
+     * Shows an error under the fields it is about, and marks these fields.
+     */
+    private void showError(Label errorLabel, String message, Node... fields) {
+        errorLabel.setText(message);
+        Node shown = errorLabel == otherError ? otherErrorBox : errorLabel;
+        shown.setVisible(true);
+        shown.setManaged(true);
+        for (Node field : fields) {
+            field.pseudoClassStateChanged(INVALID, true);
+        }
+    }
+
+    private void clearErrors() {
+        for (Node error : List.of(profileNameError, addressError, credentialsError, tlsError, otherErrorBox,
+                errorDetailsLink)) {
+            error.setVisible(false);
+            error.setManaged(false);
+        }
+        for (Node field : List.of(profileName, hostname, port, username, secret, truststorePath)) {
+            field.pseudoClassStateChanged(INVALID, false);
+        }
+    }
+
+    @FXML
+    void onErrorDetailsAction(ActionEvent event) {
+        Alert alert = createAlert(Alert.AlertType.INFORMATION, "Technical details", null, ButtonType.CLOSE);
+        TextArea text = new TextArea(errorDetails);
+        text.setEditable(false);
+        text.setWrapText(true);
+        text.setPrefRowCount(8);
+        alert.getDialogPane().setContent(text);
+        alert.showAndWait();
     }
 
     /**
@@ -183,6 +263,26 @@ public class LoginController {
     private void fillDefaults() {
         hostname.setText(DEFAULT_HOST);
         port.setText(DEFAULT_PORT);
+    }
+
+    /**
+     * Stops the connection attempt in progress and gives the form back.
+     */
+    @FXML
+    void onCancelConnectionAction(ActionEvent event) {
+        if (connection != null) {
+            connection.cancel(true);
+        }
+    }
+
+    /**
+     * Starts a new profile: clears the form, fills it with a local cluster and moves to the profile name.
+     */
+    @FXML
+    void onNewProfileButtonAction(ActionEvent event) {
+        clearForm();
+        fillDefaults();
+        profileName.requestFocus();
     }
 
     @FXML
@@ -219,10 +319,13 @@ public class LoginController {
         if (selected == null) {
             return;
         }
-        Alert confirmation = createAlert(Alert.AlertType.CONFIRMATION, null,
-                "Delete the profile \"" + selected.name() + "\"?", ButtonType.OK, ButtonType.CANCEL);
+        ButtonType delete = new ButtonType("Delete profile", ButtonBar.ButtonData.OK_DONE);
+        ButtonType keep = new ButtonType("Keep it", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirmation = createAlert(Alert.AlertType.CONFIRMATION, "Delete the profile \u201c%s\u201d?"
+                .formatted(selected.name()), "Its host, port, authentication type and username are forgotten. "
+                + "The cluster itself is not affected.", delete, keep);
         confirmation.setTitle("Delete profile");
-        if (confirmation.showAndWait().filter(ButtonType.OK::equals).isEmpty()) {
+        if (confirmation.showAndWait().filter(delete::equals).isEmpty()) {
             return;
         }
         try {
@@ -271,21 +374,37 @@ public class LoginController {
                 .tls(tls.isSelected())
                 .truststorePath(usesTls(type) ? StringUtils.trimToNull(truststorePath.getText()) : null)
                 .build();
-        Task<AnnotationConfigApplicationContext> connection = new Task<>() {
+        connection = new Task<>() {
             @Override
             protected AnnotationConfigApplicationContext call() {
-                return startContext(kafkaProperties);
+                AnnotationConfigApplicationContext context = startContext(kafkaProperties);
+                if (isCancelled()) {
+                    // Cancelled while the cluster was answering: nobody will use this context.
+                    context.close();
+                    return null;
+                }
+                return context;
             }
         };
+        Task<AnnotationConfigApplicationContext> attempt = connection;
         String profile = StringUtils.trimToNull(profileName.getText());
-        connection.setOnSucceeded(event -> {
+        attempt.setOnSucceeded(event -> {
+            connection = null;
             rememberProfile(profile);
-            openMainWindow(connection.getValue(), brokerUrl);
+            openMainWindow(attempt.getValue(), brokerUrl);
         });
-        connection.setOnFailed(event -> onConnectionFailed(brokerUrl, connection.getException()));
+        attempt.setOnFailed(event -> {
+            connection = null;
+            onConnectionFailed(brokerUrl, attempt.getException());
+        });
+        attempt.setOnCancelled(event -> {
+            connection = null;
+            connecting.set(false);
+            log.info("Connection to '{}' cancelled", brokerUrl);
+        });
         connectionStatus.setText("Connecting" + describeTarget(brokerUrl) + "…");
         connecting.set(true);
-        Thread.ofPlatform().name("torchlight-connection").daemon().start(connection);
+        Thread.ofPlatform().name("torchlight-connection").daemon().start(attempt);
     }
 
     /**
@@ -319,6 +438,7 @@ public class LoginController {
             FXMLLoader loader = new FXMLLoader(getClass().getClassLoader().getResource("ui.fxml"));
             loader.setControllerFactory(context::getBean);
             Parent root = loader.load();
+            context.getBean(MainScreenController.class).setConnection(profileName.getText(), brokerUrl);
             Stage stage = new Stage();
             // Reminds which cluster the window is connected to.
             stage.setTitle("Torchlight — " + brokerUrl);
@@ -348,11 +468,23 @@ public class LoginController {
         }
     }
 
+    /**
+     * Shows why the connection failed, beside the fields to check.
+     */
     private void onConnectionFailed(String brokerUrl, Throwable failure) {
         log.warn("Connection to '{}' failed", brokerUrl, failure);
         connecting.set(false);
-        showAlert(Alert.AlertType.ERROR, "Could not connect" + describeTarget(brokerUrl),
-                ExceptionUtils.getRootCauseMessage(failure));
+        ErrorMessages.Message message = ErrorMessages.connection(failure, brokerUrl);
+        clearErrors();
+        switch (message.cause()) {
+            case ADDRESS -> showError(addressError, message.summary(), hostname, port);
+            case CREDENTIALS -> showError(credentialsError, message.summary(), username, secret);
+            case TLS -> showError(tlsError, message.summary(), truststorePath);
+            case OTHER -> showError(otherError, message.summary());
+        }
+        errorDetails = message.details();
+        errorDetailsLink.setVisible(true);
+        errorDetailsLink.setManaged(true);
     }
 
     private static String describeTarget(String brokerUrl) {
@@ -373,22 +505,29 @@ public class LoginController {
      * @return the profile to save, or empty if the form is invalid (the user has then been warned)
      */
     private Optional<Login> validateForm() {
-        List<String> errors = new ArrayList<>();
+        clearErrors();
         String name = StringUtils.trimToEmpty(profileName.getText());
         String host = StringUtils.trimToEmpty(hostname.getText());
         String portText = StringUtils.trimToEmpty(port.getText());
+        boolean valid = true;
         if (name.isEmpty()) {
-            errors.add("Profile name is required.");
-        }
-        if (host.isEmpty()) {
-            errors.add("Host is required.");
+            showError(profileNameError, "Give the profile a name to save it, such as \u201cstaging\u201d.",
+                    profileName);
+            valid = false;
         }
         int portNumber = parsePort(portText);
-        if (portNumber < 0) {
-            errors.add("Port must be a whole number between %d and %d.".formatted(MIN_PORT, MAX_PORT));
+        List<String> addressProblems = new ArrayList<>();
+        if (host.isEmpty()) {
+            addressProblems.add("Enter the host of a broker.");
         }
-        if (CollectionUtils.isNotEmpty(errors)) {
-            showAlert(Alert.AlertType.WARNING, "The profile cannot be saved", String.join("\n", errors));
+        if (portNumber < 0) {
+            addressProblems.add("The port is a number between %d and %d.".formatted(MIN_PORT, MAX_PORT));
+        }
+        if (!addressProblems.isEmpty()) {
+            showError(addressError, String.join(" ", addressProblems), hostname, port);
+            valid = false;
+        }
+        if (!valid) {
             return Optional.empty();
         }
         LoginType type = Optional.ofNullable(loginType.getValue()).orElse(LoginType.DEFAULT);
@@ -473,11 +612,11 @@ public class LoginController {
     private void updateCredentialsFields(LoginType type) {
         LoginType effectiveType = Optional.ofNullable(type).orElse(LoginType.DEFAULT);
         boolean credentials = effectiveType.isCredentials();
-        show(credentials, usernameLabel, username, secretLabel, secret);
+        show(credentials, credentialsRow);
         username.setDisable(!credentials);
         secret.setDisable(!credentials);
         show(effectiveType.isSasl(), tls);
-        show(usesTls(effectiveType), truststoreLabel, truststoreBox);
+        show(usesTls(effectiveType), truststoreField);
     }
 
     private boolean usesTls(LoginType type) {
@@ -520,5 +659,44 @@ public class LoginController {
 
     private Window getWindow() {
         return connectButton.getScene() == null ? null : connectButton.getScene().getWindow();
+    }
+
+    /**
+     * A saved profile: its name, then the address of its cluster.
+     */
+    private static class ProfileCell extends ListCell<Login> {
+        private final Label name = new Label();
+        private final Label address = new Label();
+        private final VBox text = new VBox(2.0, name, address);
+        private final HBox content = new HBox(10.0, Icons.SERVER.create(18), text);
+
+        ProfileCell() {
+            getStyleClass().add("profile-cell");
+            // The cell takes the width of the list: a long address is shortened instead of scrolling.
+            setPrefWidth(0.0);
+            text.setMinWidth(0.0);
+            content.setMinWidth(0.0);
+            name.setMinWidth(0.0);
+            address.setMinWidth(0.0);
+            name.setTextOverrun(OverrunStyle.ELLIPSIS);
+            address.setTextOverrun(OverrunStyle.ELLIPSIS);
+            name.getStyleClass().add("section-title");
+            address.getStyleClass().add("muted");
+            content.setAlignment(Pos.CENTER_LEFT);
+        }
+
+        @Override
+        protected void updateItem(Login login, boolean empty) {
+            super.updateItem(login, empty);
+            setText(null);
+            if (empty || login == null) {
+                setGraphic(null);
+                return;
+            }
+            name.setText(login.name());
+            address.setText(login.port() > 0 ? login.host() + ":" + login.port() : login.host());
+            address.setTooltip(new Tooltip(address.getText()));
+            setGraphic(content);
+        }
     }
 }

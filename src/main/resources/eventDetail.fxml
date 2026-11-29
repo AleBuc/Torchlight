@@ -3,64 +3,79 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Hyperlink?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextArea?>
-<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="450.0" prefWidth="600.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
-    <top>
-        <VBox spacing="6.0">
-            <padding>
-                <Insets bottom="8.0" left="10.0" right="10.0" top="8.0" />
-            </padding>
-            <!-- Metadata: topic, partition, offset and timestamp -->
-            <Label fx:id="metadataLabel" minWidth="0.0" styleClass="detail-metadata" text="metadata" />
-            <HBox alignment="CENTER_LEFT" spacing="6.0">
-                <Label minWidth="-Infinity" text="Key:" />
-                <TextField fx:id="keyTextField" editable="false" HBox.hgrow="ALWAYS" />
-                <Button minWidth="-Infinity" mnemonicParsing="false" onAction="#copyKey" text="Copy" />
-            </HBox>
-        </VBox>
-    </top>
-    <center>
-        <TabPane tabClosingPolicy="UNAVAILABLE">
-            <Tab closable="false" text="Value">
-                <BorderPane>
-                    <top>
-                        <HBox alignment="CENTER_LEFT" spacing="6.0">
-                            <padding>
-                                <Insets bottom="4.0" left="10.0" right="10.0" top="4.0" />
-                            </padding>
-                            <Label fx:id="valueTypeLabel" text="valueType" />
-                            <Region HBox.hgrow="ALWAYS" />
-                            <Button minWidth="-Infinity" mnemonicParsing="false" onAction="#copyValue" text="Copy value" />
-                        </HBox>
-                    </top>
-                    <center>
-                        <TextArea fx:id="valueTextField" editable="false" styleClass="detail-value" />
-                    </center>
-                </BorderPane>
-            </Tab>
-            <Tab closable="false" text="Headers">
-                <BorderPane>
-                    <top>
-                        <CheckBox fx:id="headersAsHexCheckBox" mnemonicParsing="false" text="Show values as hexadecimal" BorderPane.alignment="CENTER_LEFT">
-                            <BorderPane.margin>
-                                <Insets bottom="5" left="10" top="5" />
-                            </BorderPane.margin>
-                        </CheckBox>
-                    </top>
-                    <center>
-                        <TextArea fx:id="headersTextField" editable="false" styleClass="detail-headers" />
-                    </center>
-                </BorderPane>
-            </Tab>
-        </TabPane>
-    </center>
-</BorderPane>
+<!-- Detail of the selected message: title, metadata, then its value and headers -->
+<VBox spacing="14.0" styleClass="detail-card" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
+    <padding>
+        <Insets bottom="16.0" left="18.0" right="18.0" top="14.0" />
+    </padding>
+    <HBox alignment="CENTER_LEFT" spacing="8.0">
+        <Label fx:id="titleLabel" minWidth="0.0" styleClass="detail-title" text="Message" textOverrun="ELLIPSIS" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Button fx:id="closeButton" mnemonicParsing="false" onAction="#close" styleClass="icon-button" />
+    </HBox>
+
+    <GridPane hgap="12.0" vgap="6.0">
+        <columnConstraints>
+            <ColumnConstraints minWidth="80.0" />
+            <ColumnConstraints hgrow="ALWAYS" />
+        </columnConstraints>
+        <Label styleClass="muted" text="Timestamp" GridPane.rowIndex="0" />
+        <Label fx:id="timestampValue" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+        <Label styleClass="muted" text="Partition" GridPane.rowIndex="1" />
+        <Label fx:id="partitionValue" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+        <Label styleClass="muted" text="Offset" GridPane.rowIndex="2" />
+        <Label fx:id="offsetValue" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+        <Label styleClass="muted" text="Key" GridPane.rowIndex="3" />
+        <HBox alignment="CENTER_LEFT" spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="3">
+            <Label fx:id="keyValue" minWidth="0.0" textOverrun="ELLIPSIS" />
+            <Hyperlink minWidth="-Infinity" onAction="#copyKey" text="Copy" />
+        </HBox>
+    </GridPane>
+
+    <TabPane fx:id="detailTabs" styleClass="detail-tabs" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+        <Tab closable="false" text="Value">
+            <BorderPane>
+                <top>
+                    <Label fx:id="valueTypeLabel" styleClass="muted" text="valueType">
+                        <BorderPane.margin>
+                            <Insets bottom="6.0" top="8.0" />
+                        </BorderPane.margin>
+                    </Label>
+                </top>
+                <center>
+                    <TextArea fx:id="valueTextField" editable="false" styleClass="detail-value" />
+                </center>
+            </BorderPane>
+        </Tab>
+        <Tab fx:id="headersTab" closable="false" text="Headers">
+            <BorderPane>
+                <top>
+                    <CheckBox fx:id="headersAsHexCheckBox" mnemonicParsing="false" text="Show values as hexadecimal">
+                        <BorderPane.margin>
+                            <Insets bottom="6.0" top="8.0" />
+                        </BorderPane.margin>
+                    </CheckBox>
+                </top>
+                <center>
+                    <TextArea fx:id="headersTextField" editable="false" styleClass="detail-headers" />
+                </center>
+            </BorderPane>
+        </Tab>
+    </TabPane>
+
+    <HBox>
+        <Button fx:id="copyValueButton" mnemonicParsing="false" onAction="#copyValue" text="Copy value" />
+    </HBox>
+</VBox>

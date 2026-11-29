@@ -1,7 +1,7 @@
 package alebuc.torchlight.controller;
 
 import alebuc.torchlight.component.EventListCell;
-import alebuc.torchlight.component.Theme;
+import alebuc.torchlight.component.Icons;
 import alebuc.torchlight.component.TimeSpinner;
 import alebuc.torchlight.consumer.KafkaEventConsumer;
 import alebuc.torchlight.consumer.ReadBatch;
@@ -11,6 +11,7 @@ import alebuc.torchlight.model.Event;
 import alebuc.torchlight.model.EventFilter;
 import alebuc.torchlight.model.consumer.EndChoice;
 import alebuc.torchlight.model.consumer.StartChoice;
+import alebuc.torchlight.utils.ErrorMessages;
 import javafx.animation.Animation;
 import javafx.application.Platform;
 import javafx.animation.KeyFrame;
@@ -30,9 +31,7 @@ import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.DatePicker;
@@ -43,16 +42,21 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.skin.ListViewSkin;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
-import javafx.scene.layout.Region;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.TextAlignment;
+import javafx.scene.layout.VBox;
+import javafx.geometry.Pos;
+import javafx.geometry.Insets;
+import javafx.scene.shape.Circle;
 import javafx.util.Duration;
 import lombok.Setter;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 
 import java.io.IOException;
 import java.text.NumberFormat;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.List;
@@ -103,14 +107,17 @@ public class ConsumerController {
     @FXML
     private TimeSpinner endTimeChoice;
 
+    /**
+     * "100 shown · 300 matched · 300 read": the messages in the list, retained by the filters, and read.
+     */
     @FXML
-    private Label filteredEventsCount;
+    private Label countersLabel;
 
+    /**
+     * Explains a pause whose filters were changed.
+     */
     @FXML
-    private Label totalEventsCount;
-
-    @FXML
-    private Label retainedEventsCount;
+    private Label readingHint;
 
     @FXML
     private Button consumeButton;
@@ -136,6 +143,17 @@ public class ConsumerController {
     private final Service<Void> consumerService = createConsumerService();
     private TopicReading reading;
     private final BooleanProperty paused = new SimpleBooleanProperty(false);
+    /**
+     * Why the last reading failed, {@code null} if it did not.
+     */
+    private Throwable readingFailure;
+    /**
+     * New messages added while a message is selected: following them is suspended until the user comes back.
+     */
+    private int newSinceSelection;
+    private final Button newMessagesButton = new Button();
+    private final Label placeholderText = new Label();
+    private final Button placeholderAction = new Button();
     /**
      * Filters of the current reading, to know on resume whether the user changed them during the pause.
      */
@@ -213,6 +231,11 @@ public class ConsumerController {
         showDateTime(EndChoice.DEFAULT.isShowDatePicker(), endDateChoice, endTimeChoice);
 
         bindFilters();
+        keyTypeChoice.valueProperty().addListener((_, _, _) -> decodeAgain());
+        valueTypeChoice.valueProperty().addListener((_, _, _) -> decodeAgain());
+        prefillDateWhenSpecific(startChoice, startDateChoice);
+        prefillDateWhenSpecific(endChoice, endDateChoice);
+        initListOverlay();
         listSizeChoice.getItems().setAll(LIST_SIZES);
         listSizeChoice.setValue(DEFAULT_LIST_SIZE);
         listSizeChoice.valueProperty().addListener((_, _, size) -> applyListSize(size));
@@ -225,22 +248,34 @@ public class ConsumerController {
         statusTimeline.play();
         updateStatus();
 
-        bindCounter(filteredEventsCount, "Displayed", Bindings.size(limitedList),
-                "Messages in the list: the last retained ones, up to the list size.");
-        bindCounter(retainedEventsCount, "Retained", retainedEventsCountValue,
-                "Messages read that match the filters.");
-        bindCounter(totalEventsCount, "Read", totalEventsCountValue,
-                "Messages read from the topic since the reading started.");
+        bindCounters();
+        consumeButton.setGraphic(Icons.PLAY.create(12));
+        Circle stateDot = new Circle(3.5);
+        stateDot.getStyleClass().add("state-dot");
+        readingStatus.setGraphic(stateDot);
+        // Esc closes the detail, wherever the focus is in the tab.
+        content.addEventHandler(KeyEvent.KEY_PRESSED, keyEvent -> {
+            if (keyEvent.getCode() == KeyCode.ESCAPE && shownEvent.get() != null) {
+                closeDetail();
+                keyEvent.consume();
+            }
+        });
     }
 
     /**
-     * Shows a counter as "Label: 12,345", with the thousands separator of the user's locale.
+     * Shows the counters on one line, with the thousands separator of the user's locale.
      */
-    private static void bindCounter(Label label, String name, NumberExpression count, String description) {
+    private void bindCounters() {
         NumberFormat format = NumberFormat.getIntegerInstance();
-        label.textProperty().bind(Bindings.createStringBinding(
-                () -> name + ": " + format.format(count.longValue()), count));
-        label.setTooltip(new Tooltip(description));
+        NumberExpression shown = Bindings.size(limitedList);
+        countersLabel.textProperty().bind(Bindings.createStringBinding(
+                () -> "%s shown · %s matched · %s read".formatted(format.format(shown.longValue()),
+                        format.format(retainedEventsCountValue.get()), format.format(totalEventsCountValue.get())),
+                shown, retainedEventsCountValue, totalEventsCountValue));
+        countersLabel.setTooltip(new Tooltip("""
+                Shown: messages in the list, the last matched ones up to the "Keep" size.
+                Matched: messages read that match the filters.
+                Read: messages read from the topic since the reading started."""));
     }
 
     /**
@@ -252,8 +287,11 @@ public class ConsumerController {
         detailController = new EventDetailController();
         loader.setController(detailController);
         Node detail = loader.load();
+        detailController.setOnClose(this::closeDetail);
         Label placeholder = new Label("Select a message to see its detail.");
+        placeholder.getStyleClass().add("muted");
         StackPane detailPane = new StackPane(placeholder, detail);
+        detailPane.getStyleClass().add("detail-pane");
         detail.visibleProperty().bind(Bindings.isNotNull(shownEvent));
         placeholder.visibleProperty().bind(Bindings.isNull(shownEvent));
         detailPane.setMinWidth(0.0);
@@ -273,6 +311,61 @@ public class ConsumerController {
                 keyEvent.consume();
             }
         });
+    }
+
+    /**
+     * Today is filled in when "Specific Date" is chosen, so that the filter is never left without a date.
+     */
+    private static void prefillDateWhenSpecific(ChoiceBox<?> choice, DatePicker datePicker) {
+        choice.valueProperty().addListener((_, _, value) -> {
+            if ((value == StartChoice.SPECIFIC_DATE || value == EndChoice.SPECIFIC_DATE) && datePicker.getValue() == null) {
+                datePicker.setValue(LocalDate.now());
+            }
+        });
+        // A date erased by hand is put back to today.
+        datePicker.valueProperty().addListener((_, _, date) -> {
+            if (date == null && (choice.getValue() == StartChoice.SPECIFIC_DATE
+                    || choice.getValue() == EndChoice.SPECIFIC_DATE)) {
+                datePicker.setValue(LocalDate.now());
+            }
+        });
+    }
+
+    /**
+     * Puts the "n new" button over the list, and the explanation shown while it is empty.
+     */
+    private void initListOverlay() {
+        newMessagesButton.getStyleClass().add("new-messages");
+        newMessagesButton.setGraphic(Icons.ARROW_DOWN.create(12));
+        newMessagesButton.setTooltip(new Tooltip("Leave the selected message and follow the new ones"));
+        newMessagesButton.setVisible(false);
+        newMessagesButton.setAccessibleText("Show the new messages");
+        newMessagesButton.setOnAction(_ -> jumpToNewest());
+        StackPane.setAlignment(newMessagesButton, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(newMessagesButton, new Insets(0, 0, 14, 0));
+        StackPane listPane = new StackPane(eventListView, newMessagesButton);
+        listPane.setMinWidth(0.0);
+        listSplitPane.getItems().set(0, listPane);
+
+        placeholderText.getStyleClass().add("muted");
+        placeholderText.setWrapText(true);
+        placeholderText.setTextAlignment(TextAlignment.CENTER);
+        placeholderText.setMaxWidth(380.0);
+        VBox placeholder = new VBox(12.0, placeholderText, placeholderAction);
+        placeholder.setAlignment(Pos.CENTER);
+        eventListView.setPlaceholder(placeholder);
+        updatePlaceholder();
+    }
+
+    /**
+     * Closes the detail and clears the selection, giving the focus back to the list.
+     */
+    private void closeDetail() {
+        eventListView.getSelectionModel().clearSelection();
+        shownEvent.set(null);
+        newSinceSelection = 0;
+        newMessagesButton.setVisible(false);
+        eventListView.requestFocus();
     }
 
     /**
@@ -303,12 +396,12 @@ public class ConsumerController {
             } else {
                 reading.resume();
                 paused.set(false);
-                consumeButton.setText("Pause");
+                showConsumeAction("Pause", Icons.PAUSE);
             }
         } else {
             reading.pause();
             paused.set(true);
-            consumeButton.setText("Resume");
+            showConsumeAction("Resume", Icons.PLAY);
         }
         updateStatus();
     }
@@ -319,6 +412,12 @@ public class ConsumerController {
      */
     private void startConsumption() {
         reading = new TopicReading();
+        readingFailure = null;
+        // The messages are read again: the one in the detail belongs to the previous reading.
+        eventListView.getSelectionModel().clearSelection();
+        shownEvent.set(null);
+        newSinceSelection = 0;
+        newMessagesButton.setVisible(false);
         readingSettings = currentSettings();
         paused.set(false);
         eventListView.getItems().clear();
@@ -326,12 +425,13 @@ public class ConsumerController {
         retainedEventsCountValue.set(0L);
         lastStatusCount = 0L;
         consumerService.restart();
-        consumeButton.setText("Pause");
+        showConsumeAction("Pause", Icons.PAUSE);
+        updatePlaceholder();
     }
 
     private List<Object> currentSettings() {
-        return Arrays.asList(keyTypeChoice.getValue(), valueTypeChoice.getValue(),
-                startChoice.getValue(), startDateChoice.getValue(), startTimeChoice.getValue(),
+        // The key and value types are not part of them: changing them decodes the messages again, without reading.
+        return Arrays.asList(startChoice.getValue(), startDateChoice.getValue(), startTimeChoice.getValue(),
                 endChoice.getValue(), endDateChoice.getValue(), endTimeChoice.getValue());
     }
 
@@ -339,18 +439,83 @@ public class ConsumerController {
         return readingSettings != null && !readingSettings.equals(currentSettings());
     }
 
+    private void showConsumeAction(String text, Icons icon) {
+        consumeButton.setText(text);
+        consumeButton.setGraphic(icon.create(12));
+    }
+
+    /**
+     * Shows the state of the reading in its tag: not reading, reading with its rate, or paused.
+     */
     private void updateStatus() {
         long count = totalEventsCountValue.get();
-        if (reading == null) {
-            readingStatus.setText("Not reading");
+        String state;
+        if (readingFailure != null) {
+            readingStatus.setText("Failed");
+            state = "state-failed";
+        } else if (reading == null) {
+            readingStatus.setText("Not started");
+            state = "state-idle";
         } else if (paused.get()) {
-            readingStatus.setText(filtersChanged()
-                    ? "Paused: the topic will be read again with the new filters"
-                    : "Paused");
+            readingStatus.setText("Paused");
+            state = "state-paused";
         } else {
-            readingStatus.setText("Reading: %d messages/s".formatted(Math.max(0L, count - lastStatusCount)));
+            readingStatus.setText("Consuming · %d msg/s".formatted(Math.max(0L, count - lastStatusCount)));
+            state = "state-reading";
         }
+        readingStatus.getStyleClass().removeAll("state-idle", "state-paused", "state-reading", "state-failed");
+        readingStatus.getStyleClass().add(state);
+        // The state is told by its words, the dot only repeats it.
+        readingStatus.setAccessibleText("Reading state: " + readingStatus.getText());
+        boolean willReadAgain = reading != null && paused.get() && filtersChanged();
+        readingHint.setText(willReadAgain ? "Resume to read the topic again with the new filters." : null);
         lastStatusCount = count;
+        updatePlaceholder();
+    }
+
+    /**
+     * Says why the list is empty, and what to do about it.
+     */
+    private void updatePlaceholder() {
+        NumberFormat format = NumberFormat.getIntegerInstance();
+        String text;
+        Runnable action = null;
+        String actionText = null;
+        if (readingFailure != null) {
+            text = ErrorMessages.reading(readingFailure).summary();
+            action = this::consumeButtonAction;
+            actionText = "Retry";
+        } else if (reading == null) {
+            text = "Press Consume (Ctrl+P) to read this topic from its beginning, then keep following new messages.";
+        } else if (totalEventsCountValue.get() == 0) {
+            text = paused.get() ? "Paused before the first message." : "Waiting for messages…";
+        } else if (retainedEventsCountValue.get() == 0) {
+            text = "%s messages read, none matches the filters.".formatted(format.format(totalEventsCountValue.get()));
+            action = this::showWholeTopic;
+            actionText = "Show the whole topic";
+        } else {
+            text = null;
+        }
+        placeholderText.setText(text);
+        placeholderAction.setText(actionText);
+        placeholderAction.setVisible(action != null);
+        placeholderAction.setManaged(action != null);
+        Runnable finalAction = action;
+        placeholderAction.setOnAction(_ -> {
+            if (finalAction != null) {
+                finalAction.run();
+            }
+        });
+    }
+
+    /**
+     * Removes the time filters and reads the topic again.
+     */
+    private void showWholeTopic() {
+        startChoice.setValue(StartChoice.EARLIEST);
+        endChoice.setValue(EndChoice.NO_LIMIT);
+        startConsumption();
+        updateStatus();
     }
 
     /**
@@ -399,7 +564,30 @@ public class ConsumerController {
         }
         totalEventsCountValue.set(totalEventsCountValue.get() + batch.readCount());
         retainedEventsCountValue.set(retainedEventsCountValue.get() + batch.retained().size());
-        addToLimitedList(batch.retained());
+        // The types may have changed since the reading started.
+        List<Event> events = batch.retained().stream()
+                .map(event -> event.withTypes(keyTypeChoice.getValue(), valueTypeChoice.getValue()))
+                .toList();
+        addToLimitedList(events);
+        updatePlaceholder();
+    }
+
+    /**
+     * Decodes the messages in the list, and the one in the detail, with the chosen types.
+     */
+    private void decodeAgain() {
+        DataType keyType = keyTypeChoice.getValue();
+        DataType valueType = valueTypeChoice.getValue();
+        int selected = eventListView.getSelectionModel().getSelectedIndex();
+        limitedList.replaceAll(event -> event.withTypes(keyType, valueType));
+        if (selected >= 0) {
+            eventListView.getSelectionModel().select(selected);
+        }
+        if (shownEvent.get() != null) {
+            Event redecoded = shownEvent.get().withTypes(keyType, valueType);
+            shownEvent.set(redecoded);
+            detailController.showEvent(redecoded);
+        }
     }
 
     /**
@@ -423,11 +611,27 @@ public class ConsumerController {
             }
             limitedList.addAll(events);
         }
-        if (followCheckBox.isSelected()) {
+        if (followCheckBox.isSelected() && shownEvent.get() == null) {
             scrollToNewest();
-        } else if (removed > 0 && firstVisible >= 0) {
-            eventListView.scrollTo(Math.max(0, firstVisible - removed));
+        } else {
+            if (removed > 0 && firstVisible >= 0) {
+                eventListView.scrollTo(Math.max(0, firstVisible - removed));
+            }
+            if (followCheckBox.isSelected() && !events.isEmpty()) {
+                // Following waits while the user looks at a message.
+                newSinceSelection += events.size();
+                newMessagesButton.setText("%s new".formatted(NumberFormat.getIntegerInstance().format(newSinceSelection)));
+                newMessagesButton.setVisible(true);
+            }
         }
+    }
+
+    /**
+     * Leaves the selected message and goes back to the newest ones, following them again.
+     */
+    private void jumpToNewest() {
+        closeDetail();
+        scrollToNewest();
     }
 
     /**
@@ -483,19 +687,14 @@ public class ConsumerController {
      * Shows why the reading failed, and puts the window back in its stopped state.
      */
     private void onConsumptionFailed(Throwable failure) {
+        log.warn("Reading of topic {} failed", topicName.getText(), failure);
         reading = null;
+        readingFailure = failure;
         paused.set(false);
+        limitedList.clear();
         updateStatus();
-        consumeButton.setText("Consume");
-        Alert alert = new Alert(Alert.AlertType.ERROR, ExceptionUtils.getRootCauseMessage(failure), ButtonType.OK);
-        alert.setTitle("Torchlight");
-        alert.setHeaderText("Could not read the topic " + topicName.getText());
-        Theme.apply(alert);
-        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
-        if (consumeButton.getScene() != null) {
-            alert.initOwner(consumeButton.getScene().getWindow());
-        }
-        alert.show();
+        updatePlaceholder();
+        showConsumeAction("Retry", Icons.REFRESH);
     }
 
     /**
@@ -503,7 +702,7 @@ public class ConsumerController {
      * they cannot get out of sync with it, whatever the clicks.
      */
     private void bindFilters() {
-        for (Node filter : List.of(keyTypeChoice, valueTypeChoice, startChoice, startDateChoice, startTimeChoice,
+        for (Node filter : List.of(startChoice, startDateChoice, startTimeChoice,
                 endChoice, endDateChoice, endTimeChoice)) {
             filter.disableProperty().bind(consumerService.runningProperty().and(paused.not()));
         }

@@ -24,13 +24,18 @@ class EventFilterTest {
     }
 
     @Test
-    void defaults_startNowWithoutEnd() {
+    void defaults_showTheWholeTopic() {
         EventFilter filter = builder().build();
 
-        assertThat(filter.startChoice()).isEqualTo(StartChoice.NOW);
+        assertThat(filter.startChoice()).isEqualTo(StartChoice.EARLIEST);
         assertThat(filter.endChoice()).isEqualTo(EndChoice.NO_LIMIT);
-        assertThat(filter.startInstant()).isEqualTo(CLOCK.instant());
+        assertThat(filter.startInstant()).isNull();
         assertThat(filter.endInstant()).isNull();
+    }
+
+    @Test
+    void now_startsAtTheCurrentInstant() {
+        assertThat(builder().startChoice(StartChoice.NOW).build().startInstant()).isEqualTo(CLOCK.instant());
     }
 
     @Test

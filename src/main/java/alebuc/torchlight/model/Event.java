@@ -1,6 +1,8 @@
 package alebuc.torchlight.model;
 
 import alebuc.torchlight.utils.ValueUtils;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.Value;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -15,6 +17,10 @@ import java.time.Instant;
 public class Event {
 
     static final String DESERIALIZATION_ERROR = "Deserialization error";
+    /**
+     * Shown instead of a {@code null} key.
+     */
+    public static final String NO_KEY = "no key";
     /**
      * Longest preview, enough to fill a wide list: the rest is cut by the list itself.
      */
@@ -43,6 +49,11 @@ public class Event {
      */
     String valueError;
     Headers headers;
+    /**
+     * The record as read, kept to decode it again with other types.
+     */
+    @Getter(AccessLevel.NONE)
+    ConsumerRecord<byte[], byte[]> consumerRecord;
 
     public Event(@NonNull ConsumerRecord<byte[], byte[]> consumerRecord, @NonNull DataType keyType, @NonNull DataType valueType) {
         this.topic = consumerRecord.topic();
@@ -58,6 +69,19 @@ public class Event {
         this.value = decodedValue.value();
         this.valueError = decodedValue.error();
         this.headers = consumerRecord.headers();
+        this.consumerRecord = consumerRecord;
+    }
+
+    /**
+     * Decodes this message again with other types, for instance when the user switches the value type to JSON.
+     *
+     * @return this event if the types are unchanged, a new event decoded with the given types otherwise
+     */
+    public Event withTypes(@NonNull DataType newKeyType, @NonNull DataType newValueType) {
+        if (newKeyType == keyType && newValueType == valueType) {
+            return this;
+        }
+        return new Event(consumerRecord, newKeyType, newValueType);
     }
 
     /**
@@ -78,7 +102,7 @@ public class Event {
      * @return the key on one line, shortened, for a list
      */
     public String getKeyPreview() {
-        return preview(key, keyError);
+        return keyError == null && key == null ? NO_KEY : preview(key, keyError);
     }
 
     /**

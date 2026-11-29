@@ -1,10 +1,27 @@
 /*
- * Common stylesheet of Torchlight, on top of Modena. Colors are set through Modena's looked-up colors,
- * which dark.css overrides for the dark theme.
+ * Common stylesheet of Torchlight, on top of Modena. Colors are set through Modena's looked-up colors and the
+ * -torchlight-* tokens below, which dark.css overrides for the dark theme.
  */
 .root {
     -torchlight-accent: #2f6db5;
+    /* Fill of the primary actions: dark enough for white text (4.5:1) */
+    -torchlight-primary-fill: #2f6db5;
     -torchlight-muted-text: derive(-fx-text-background-color, 35%);
+    -torchlight-prompt-text: #737373;
+    /* Lines around panels and between rows */
+    -torchlight-border: derive(-fx-background, -14%);
+    -torchlight-border-subtle: derive(-fx-background, -7%);
+    /* Background of a selected message, beside the accent bar */
+    -torchlight-selected-row: #e4edf8;
+    -torchlight-hover-row: derive(-fx-background, 3%);
+    -torchlight-code-background: derive(-fx-background, 2%);
+    -torchlight-sidebar: derive(-fx-background, -2%);
+    /* State colors: only on the small dot of the state tag */
+    -torchlight-danger: #b3261e;
+    -torchlight-live: #2e8540;
+    -torchlight-paused: #b7791f;
+    -torchlight-idle: derive(-fx-text-background-color, 55%);
+
     -fx-accent: -torchlight-accent;
     -fx-focus-color: -torchlight-accent;
     -fx-faint-focus-color: rgba(47, 109, 181, 0.2);
@@ -13,18 +30,22 @@
     -fx-font-size: 13px;
 }
 
-.button:default {
-    -fx-base: -torchlight-accent;
+/* Examples in empty fields: lighter than typed text, still readable (4.5:1 or more) */
+.text-input {
+    -fx-prompt-text-fill: -torchlight-prompt-text;
 }
 
-/* Titles: the application name on the login screen, the topic of a reading tab */
+/* ---------- Text ---------- */
+
+/* The application name on the login screen */
 .title {
     -fx-font-size: 28px;
     -fx-font-weight: bold;
 }
 
-.topic-title {
-    -fx-font-size: 16px;
+/* The title of a page: "Topics", the topic of a reading tab */
+.page-title {
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
@@ -32,43 +53,563 @@
     -fx-font-weight: bold;
 }
 
-/* Small caption above a figure, such as TOPICS and PARTITIONS */
-.caption {
+/* Label above a field */
+.field-label {
+    -fx-font-size: 12px;
+}
+
+.muted {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+/* ---------- Buttons and icons ---------- */
+
+.icon {
+    -fx-background-color: -fx-text-background-color;
+}
+
+.button .icon,
+.hyperlink .icon {
+    -fx-background-color: -fx-text-base-color;
+}
+
+/* The main action of a screen, and the action triggered by Enter */
+.button.primary,
+.button:default {
+    -fx-base: -torchlight-primary-fill;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-padding: 6 14 6 12;
+    -fx-graphic-text-gap: 8;
+}
+
+.button.primary .icon,
+.button:default .icon {
+    -fx-background-color: white;
+}
+
+/* A borderless button holding only an icon */
+.icon-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+    -fx-padding: 6;
+}
+
+.icon-button:hover {
+    -fx-background-color: -torchlight-border-subtle;
+}
+
+.icon-button:focused {
+    -fx-background-color: -fx-focus-color, -fx-background;
+    -fx-background-insets: 0, 1.5;
+}
+
+/* ---------- Reading tab ---------- */
+
+/* State of the reading, beside the topic name; the dot carries the state color */
+.state-tag {
+    -fx-background-color: -torchlight-border-subtle;
+    -fx-background-radius: 10;
+    -fx-padding: 2 9 2 7;
+    -fx-graphic-text-gap: 6;
+    -fx-font-size: 12px;
+}
+
+.state-dot {
+    -fx-fill: -torchlight-idle;
+}
+
+.state-reading .state-dot {
+    -fx-fill: -torchlight-live;
+}
+
+.state-paused .state-dot {
+    -fx-fill: -torchlight-paused;
+}
+
+/* The list and the detail, side by side with a gutter instead of a visible divider */
+.list-and-detail {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.list-and-detail > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 0 8 0 8;
+}
+
+.event-list,
+.detail-pane {
+    -fx-background-color: -torchlight-border, -fx-control-inner-background;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-padding: 1;
+}
+
+.event-list:focused {
+    -fx-background-color: -fx-focus-color, -fx-control-inner-background;
+    -fx-background-insets: 0, 1.5;
+}
+
+/* A message: no stripes, a thin line between messages */
+.event-list .list-cell {
+    -fx-background-color: -torchlight-border-subtle, -fx-control-inner-background;
+    -fx-background-insets: 0, 0 0 1 0;
+    -fx-padding: 0 8 0 8;
+}
+
+.event-list .list-cell:empty {
+    -fx-background-color: -fx-control-inner-background;
+}
+
+.event-list .event-cell:filled:hover {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-hover-row;
+}
+
+/*
+ * The selected message: a tinted row with the accent bar on its left, the text keeps its colors.
+ * As specific as Modena's own selection rules, so that it wins whether the list has the focus or not.
+ */
+.list-view.event-list > .virtual-flow > .clipped-container > .sheet > .list-cell.event-cell:filled:selected,
+.list-view.event-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell.event-cell:filled:selected,
+.list-view.event-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell.event-cell:filled:focused:selected {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-accent, -torchlight-selected-row;
+    -fx-background-insets: 0, 0 0 1 0, 0 0 1 3;
+}
+
+.event-cell .event-meta {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.event-cell .event-key {
+    -fx-font-weight: bold;
+}
+
+.event-cell .event-key:no-key {
+    -fx-font-weight: normal;
+    -fx-font-style: italic;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.event-cell .event-value {
+    -fx-font-family: monospace;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.partition-chip {
+    -fx-background-color: -torchlight-border, -fx-control-inner-background;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 3, 2;
+    -fx-padding: 0 4 0 4;
     -fx-font-size: 11px;
     -fx-text-fill: -torchlight-muted-text;
 }
 
-.figure {
-    -fx-font-size: 18px;
+/* ---------- Message detail ---------- */
+
+.detail-card {
+    -fx-background-color: transparent;
 }
 
-.reading-status {
-    -fx-text-fill: -torchlight-muted-text;
-}
-
-/* A message in the list: its header, then a preview of its value */
-.event-cell .event-header {
-    -fx-font-weight: bold;
-}
-
-.event-cell .event-value {
-    -fx-text-fill: -torchlight-muted-text;
-}
-
-.event-cell:selected .event-header,
-.event-cell:selected .event-value {
-    -fx-text-fill: -fx-selection-bar-text;
-}
-
-.detail-metadata {
+.detail-title {
+    -fx-font-size: 15px;
     -fx-font-weight: bold;
 }
 
 .detail-value,
 .detail-headers {
     -fx-font-family: monospace;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
 }
+
+.detail-value .content,
+.detail-headers .content {
+    -fx-background-color: -torchlight-code-background;
+    -fx-background-radius: 4;
+    -fx-padding: 6;
+}
+
+.detail-value:focused .content,
+.detail-headers:focused .content {
+    -fx-background-color: -fx-focus-color, -torchlight-code-background;
+    -fx-background-insets: 0, 1.5;
+}
+
+/* Tabs underlined, without the Modena tab chrome */
+.detail-tabs > .tab-header-area {
+    -fx-padding: 0;
+}
+
+.detail-tabs > .tab-header-area > .tab-header-background {
+    -fx-background-color: -torchlight-border-subtle, -fx-control-inner-background;
+    -fx-background-insets: 0, 0 0 1 0;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 4 12 4 12;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: -fx-text-background-color, -fx-control-inner-background;
+    -fx-background-insets: 0, 0 0 2 0;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab:selected .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.detail-tabs > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.detail-tabs > .tab-content-area {
+    -fx-background-color: transparent;
+}
+
+/* ---------- Tables ---------- */
 
 .table-view .number-cell {
     -fx-alignment: center-right;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-sidebar;
+    -fx-background-insets: 0, 0 1 0 0;
+}
+
+.sidebar-title {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.sidebar-section {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+/* A navigation entry: flat, highlighted when its page is shown */
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-alignment: center-left;
+    -fx-padding: 7 10 7 10;
+    -fx-graphic-text-gap: 10;
+}
+
+.nav-item:hover {
+    -fx-background-color: -torchlight-border-subtle;
+}
+
+.nav-item:active {
+    -fx-background-color: -torchlight-border-subtle;
+    -fx-font-weight: bold;
+}
+
+.nav-item:focused {
+    -fx-background-color: -fx-focus-color, -torchlight-border-subtle;
+    -fx-background-insets: 0, 1.5;
+}
+
+.connection-card {
+    -fx-background-color: -torchlight-border-subtle;
+    -fx-background-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+
+.connection-dot {
+    -fx-background-color: -torchlight-live;
+    -fx-background-radius: 4;
+    -fx-min-width: 8;
+    -fx-min-height: 8;
+    -fx-max-width: 8;
+    -fx-max-height: 8;
+}
+
+/* ---------- Main tabs: underlined, like the detail tabs ---------- */
+
+.main-tabs > .tab-header-area {
+    -fx-padding: 6 0 0 16;
+}
+
+.main-tabs > .tab-header-area > .tab-header-background {
+    -fx-background-color: -torchlight-border-subtle, -fx-background;
+    -fx-background-insets: 0, 0 0 1 0;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 5 12 6 12;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: -fx-text-background-color, -fx-background;
+    -fx-background-insets: 0, 0 0 2 0;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:selected .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-close-button {
+    -fx-background-color: -torchlight-muted-text;
+}
+
+/* ---------- Switch: a check box drawn as a toggle ---------- */
+
+.check-box.switch {
+    -fx-graphic-text-gap: 0;
+    -fx-content-display: left;
+}
+
+.check-box.switch > .box {
+    -fx-background-color: -torchlight-border, -torchlight-border;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 9;
+    -fx-padding: 2 14 2 2;
+}
+
+.check-box.switch:selected > .box {
+    -fx-background-color: -torchlight-primary-fill, -torchlight-primary-fill;
+    -fx-padding: 2 2 2 14;
+}
+
+.check-box.switch > .box > .mark {
+    -fx-background-color: white;
+    -fx-shape: "M0,6a6,6 0 1,0 12,0a6,6 0 1,0 -12,0";
+    -fx-padding: 6;
+}
+
+.check-box.switch:focused > .box {
+    -fx-background-color: -fx-focus-color, -torchlight-border;
+    -fx-background-insets: -1.5, 1;
+}
+
+.check-box.switch:focused:selected > .box {
+    -fx-background-color: -fx-focus-color, -torchlight-primary-fill;
+}
+
+.check-box.switch > .text {
+    -fx-translate-x: 8;
+}
+
+/* ---------- Topic table ---------- */
+
+.search-input {
+    -fx-padding: 6 32 6 10;
+}
+
+.topics-table {
+    -fx-background-color: -torchlight-border, -fx-control-inner-background;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-padding: 1;
+}
+
+.topics-table:focused {
+    -fx-background-color: -fx-focus-color, -fx-control-inner-background;
+    -fx-background-insets: 0, 1.5;
+}
+
+.topics-table .column-header-background,
+.topics-table .column-header,
+.topics-table .filler {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-code-background;
+    -fx-background-insets: 0, 0 0 1 0;
+    -fx-background-radius: 5 5 0 0, 5 5 0 0;
+}
+
+.topics-table .column-header > .label {
+    -fx-text-fill: -torchlight-muted-text;
+    -fx-font-weight: bold;
+    -fx-padding: 8 12 8 12;
+}
+
+.topics-table .table-row-cell {
+    -fx-background-color: -torchlight-border-subtle, -fx-control-inner-background;
+    -fx-background-insets: 0, 0 0 1 0;
+    -fx-cell-size: 44;
+}
+
+/* No striped filler rows below the last topic */
+.topics-table .table-row-cell:empty {
+    -fx-background-color: -fx-control-inner-background;
+}
+
+.topics-table .table-row-cell:filled:hover {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-hover-row;
+}
+
+.topics-table .table-row-cell:filled:selected {
+    -fx-background-color: -torchlight-border-subtle, -torchlight-accent, -torchlight-selected-row;
+    -fx-background-insets: 0, 0 0 1 0, 0 0 1 3;
+}
+
+.topics-table .table-row-cell .table-cell {
+    -fx-border-color: transparent;
+    -fx-padding: 0 12 0 12;
+    -fx-alignment: center-left;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.topics-table .table-row-cell .number-cell {
+    -fx-alignment: center-right;
+}
+
+.topics-table .column-header .label {
+    -fx-alignment: center-left;
+}
+
+.topics-table .column-header.number-cell .label {
+    -fx-alignment: center-right;
+}
+
+.topics-table .topic-name {
+    -fx-font-weight: bold;
+}
+
+.topics-table .actions-cell {
+    -fx-alignment: center-right;
+}
+
+/* ---------- Login ---------- */
+
+/* Saved profiles: flat rows in the sidebar, the selected one highlighted like a navigation entry */
+.profile-list {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.profile-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 8 10 8 10;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.profile-list .list-cell:filled:hover {
+    -fx-background-color: -torchlight-border-subtle;
+}
+
+.list-view.profile-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.list-view.profile-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+    -fx-background-color: -torchlight-selected-row;
+}
+
+.list-view.profile-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:focused:selected {
+    -fx-background-color: -fx-focus-color, -torchlight-selected-row;
+    -fx-background-insets: 0, 1.5;
+}
+
+.profile-list .list-cell .label {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.profile-list .list-cell .label.muted {
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+/* A destructive action shown as text, away from the main actions */
+.danger-link {
+    -fx-background-color: transparent;
+    -fx-text-fill: -torchlight-danger;
+    -fx-padding: 6 4 6 4;
+}
+
+.danger-link:hover {
+    -fx-underline: true;
+}
+
+.danger-link:focused {
+    -fx-background-color: -fx-focus-color, -fx-background;
+    -fx-background-insets: 0, 1.5;
+    -fx-background-radius: 4;
+}
+
+/* ---------- Reading states ---------- */
+
+.state-failed .state-dot {
+    -fx-fill: -torchlight-danger;
+}
+
+/* "12 new": floats over the list while following waits for the selected message */
+.button.new-messages {
+    -fx-base: -torchlight-primary-fill;
+    -fx-text-fill: white;
+    -fx-background-radius: 14;
+    -fx-padding: 4 12 4 10;
+    -fx-graphic-text-gap: 6;
+    -fx-font-size: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.25), 8, 0, 0, 2);
+}
+
+.button.new-messages .icon {
+    -fx-background-color: white;
+}
+
+/* ---------- Form errors ---------- */
+
+.field-error {
+    -fx-text-fill: -torchlight-danger;
+    -fx-font-size: 12px;
+}
+
+.text-input:invalid {
+    -fx-background-color: -torchlight-danger, -fx-control-inner-background;
+    -fx-background-insets: 0, 1;
+}
+
+.text-input:invalid:focused {
+    -fx-background-color: -torchlight-danger, -fx-control-inner-background;
+    -fx-background-insets: -0.5, 1.5;
+}
+
+/* ---------- Readable while locked ---------- */
+
+/*
+ * During a reading, the time filters are locked but still state what is shown: their values stay readable,
+ * only the arrow and the frame fade.
+ */
+.filters .choice-box:disabled,
+.filters .date-picker:disabled,
+.filters .spinner:disabled {
+    -fx-opacity: 1;
+}
+
+.filters .choice-box:disabled > .label,
+.filters .date-picker:disabled > .text-field,
+.filters .spinner:disabled > .text-field {
+    -fx-opacity: 1;
+    -fx-text-fill: -torchlight-muted-text;
+}
+
+.filters .choice-box:disabled > .open-button,
+.filters .date-picker:disabled > .arrow-button,
+.filters .spinner:disabled > .increment-arrow-button,
+.filters .spinner:disabled > .decrement-arrow-button {
+    -fx-opacity: 0.35;
+}
+
+/* "Produce" is not available yet: its shape stays visible so that the row keeps its layout */
+.topics-table .actions-cell .button:disabled {
+    -fx-opacity: 0.6;
 }

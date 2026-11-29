@@ -8,7 +8,6 @@
 <?import javafx.scene.control.DatePicker?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
-<?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
@@ -16,75 +15,84 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane prefHeight="650.0" prefWidth="1200.0" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
-    <!-- Compact header: the topic, the state of the reading and its button -->
+<BorderPane prefHeight="700.0" prefWidth="1200.0" styleClass="reading-view" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
     <top>
-        <HBox alignment="CENTER_LEFT" spacing="12.0">
+        <VBox spacing="16.0">
             <padding>
-                <Insets bottom="6.0" left="10.0" right="10.0" top="6.0" />
+                <Insets bottom="16.0" left="20.0" right="20.0" top="16.0" />
             </padding>
-            <Label fx:id="topicName" minWidth="0.0" styleClass="topic-title" text="TopicName" textOverrun="CENTER_ELLIPSIS" />
-            <Region HBox.hgrow="ALWAYS" />
-            <Label fx:id="readingStatus" minWidth="-Infinity" styleClass="reading-status" text="Not reading" />
-            <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" prefWidth="80.0" text="Consume">
-                <tooltip>
-                    <Tooltip text="Start, pause or resume the reading (Ctrl+P)" />
-                </tooltip>
-            </Button>
-        </HBox>
+
+            <!-- Header: the topic and the state of its reading, its counters, and the reading action -->
+            <HBox alignment="CENTER_LEFT" spacing="12.0">
+                <VBox minWidth="0.0" spacing="4.0" HBox.hgrow="ALWAYS">
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                        <Label fx:id="topicName" minWidth="0.0" styleClass="page-title" text="TopicName" textOverrun="CENTER_ELLIPSIS" />
+                        <Label fx:id="readingStatus" minWidth="-Infinity" styleClass="state-tag" text="Not started" />
+                        <Label fx:id="readingHint" minWidth="0.0" styleClass="muted" textOverrun="ELLIPSIS" />
+                    </HBox>
+                    <Label fx:id="countersLabel" minWidth="0.0" styleClass="muted" text="0 shown · 0 matched · 0 read" />
+                </VBox>
+                <Button fx:id="consumeButton" minWidth="-Infinity" mnemonicParsing="false" onAction="#consumeButtonAction" styleClass="primary" text="Consume">
+                    <tooltip>
+                        <Tooltip text="Start, pause or resume consuming this topic (Ctrl+P)" />
+                    </tooltip>
+                </Button>
+            </HBox>
+
+            <!-- Filters on one row, display settings at the end -->
+            <HBox alignment="BOTTOM_LEFT" spacing="16.0" styleClass="filters">
+                <VBox spacing="4.0">
+                    <Label styleClass="field-label" text="Show from" />
+                    <HBox spacing="6.0">
+                        <ChoiceBox fx:id="startChoice" prefWidth="150.0" />
+                        <DatePicker fx:id="startDateChoice" prefWidth="130.0" />
+                        <TimeSpinner fx:id="startTimeChoice" prefWidth="100.0" />
+                    </HBox>
+                </VBox>
+                <VBox spacing="4.0">
+                    <Label styleClass="field-label" text="Until" />
+                    <HBox spacing="6.0">
+                        <ChoiceBox fx:id="endChoice" prefWidth="150.0" />
+                        <DatePicker fx:id="endDateChoice" prefWidth="130.0" />
+                        <TimeSpinner fx:id="endTimeChoice" prefWidth="100.0" />
+                    </HBox>
+                </VBox>
+                <VBox spacing="4.0">
+                    <Label styleClass="field-label" text="Key type" />
+                    <ChoiceBox fx:id="keyTypeChoice" prefWidth="110.0" />
+                </VBox>
+                <VBox spacing="4.0">
+                    <Label styleClass="field-label" text="Value type" />
+                    <ChoiceBox fx:id="valueTypeChoice" prefWidth="110.0" />
+                </VBox>
+                <Region HBox.hgrow="ALWAYS" />
+                <VBox spacing="4.0">
+                    <Label styleClass="field-label" text="Keep" />
+                    <ChoiceBox fx:id="listSizeChoice" prefWidth="90.0">
+                        <tooltip>
+                            <Tooltip text="Number of messages kept in the list: the oldest ones are dropped." />
+                        </tooltip>
+                    </ChoiceBox>
+                </VBox>
+                <CheckBox fx:id="followCheckBox" minWidth="-Infinity" mnemonicParsing="false" selected="true" text="Auto-scroll">
+                    <padding>
+                        <Insets bottom="5.0" />
+                    </padding>
+                    <tooltip>
+                        <Tooltip text="Scroll to each new message. Uncheck it to read the list while messages keep coming." />
+                    </tooltip>
+                </CheckBox>
+            </HBox>
+        </VBox>
     </top>
 
-    <!-- The list, with the detail of the selected message docked beside it -->
+    <!-- The messages, with the detail of the selected one docked beside them -->
     <center>
-        <SplitPane fx:id="listSplitPane">
-            <ListView fx:id="eventListView" minWidth="0.0" />
+        <SplitPane fx:id="listSplitPane" styleClass="list-and-detail">
+            <BorderPane.margin>
+                <Insets bottom="16.0" left="20.0" right="20.0" />
+            </BorderPane.margin>
+            <ListView fx:id="eventListView" minWidth="0.0" styleClass="event-list" />
         </SplitPane>
     </center>
-
-    <!-- Filters and display settings -->
-    <right>
-        <VBox minWidth="-Infinity" prefWidth="210.0" spacing="4.0">
-            <padding>
-                <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-            </padding>
-            <Label text="Key type:" />
-            <ChoiceBox fx:id="keyTypeChoice" maxWidth="Infinity" />
-            <Label text="Value type:" />
-            <ChoiceBox fx:id="valueTypeChoice" maxWidth="Infinity" />
-
-            <Separator>
-                <VBox.margin>
-                    <Insets bottom="4.0" top="4.0" />
-                </VBox.margin>
-            </Separator>
-            <Label text="Show from:" />
-            <ChoiceBox fx:id="startChoice" maxWidth="Infinity" />
-            <DatePicker fx:id="startDateChoice" maxWidth="Infinity" />
-            <TimeSpinner fx:id="startTimeChoice" maxWidth="Infinity" />
-            <Label text="Until:" />
-            <ChoiceBox fx:id="endChoice" maxWidth="Infinity" />
-            <DatePicker fx:id="endDateChoice" maxWidth="Infinity" />
-            <TimeSpinner fx:id="endTimeChoice" maxWidth="Infinity" />
-
-            <Region VBox.vgrow="ALWAYS" />
-
-            <Label fx:id="filteredEventsCount" text="Displayed: 0" />
-            <Label fx:id="retainedEventsCount" text="Retained: 0" />
-            <Label fx:id="totalEventsCount" text="Read: 0" />
-            <Separator>
-                <VBox.margin>
-                    <Insets bottom="4.0" top="4.0" />
-                </VBox.margin>
-            </Separator>
-            <HBox alignment="CENTER_LEFT" spacing="6.0">
-                <Label text="List size:" />
-                <ChoiceBox fx:id="listSizeChoice" />
-            </HBox>
-            <CheckBox fx:id="followCheckBox" maxWidth="Infinity" mnemonicParsing="false" selected="true" text="Follow new messages">
-                <tooltip>
-                    <Tooltip text="Scroll to each new message. Uncheck it to read the list while messages keep coming." />
-                </tooltip>
-            </CheckBox>
-        </VBox>
-    </right>
 </BorderPane>
